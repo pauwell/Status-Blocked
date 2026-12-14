@@ -1,0 +1,10 @@
+:root { color-scheme: dark; font-family: 'Courier New', monospace; background: #171916; color: #e6dfc9; }
+* { box-sizing: border-box; }
+html, body, #app { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+body { background: radial-gradient(ellipse at 50% 45%, #34382f 0%, #171916 72%); }
+#app { display: grid; place-items: center; padding: 18px; }
+#game-shell { position: relative; width: min(96vw, calc(96vh * 16 / 9)); aspect-ratio: 16 / 9; border: 4px solid #676553; background: #24261f; box-shadow: 0 20px 70px #000b, 0 0 0 5px #282a23; }
+#game { width: 100%; height: 100%; }
+canvas { display: block; image-rendering: pixelated; image-rendering: crisp-edges; }
+#hint { position: fixed; bottom: 12px; color: #aaa58f; font-size: 11px; text-align: center; letter-spacing: .04em; }
+@media (max-width: 600px) { #app { padding: 6px; } #game-shell { border-width: 2px; } #hint { font-size: 9px; bottom: 4px; } }
