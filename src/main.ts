@@ -6,29 +6,35 @@ import { MainMenuScene } from './scenes/MainMenuScene';
 import { OfficeScene } from './scenes/OfficeScene';
 import { OptionsScene } from './scenes/OptionsScene';
 
+const shell = document.querySelector<HTMLElement>('#game-shell');
 const game = new Phaser.Game({
   type: Phaser.AUTO,
   parent: 'game',
-  width: 384,
-  height: 216,
+  width: 768,
+  height: 432,
   backgroundColor: '#22241f',
-  pixelArt: true,
-  antialias: false,
+  pixelArt: false,
+  antialias: true,
   roundPixels: true,
-  render: { antialias: false, pixelArt: true, roundPixels: true },
-  scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH, width: 384, height: 216 },
+  render: { antialias: true, pixelArt: false, roundPixels: true },
+  scale: { mode: Phaser.Scale.NONE, width: 768, height: 432, fullscreenTarget: shell ?? undefined },
   physics: { default: 'arcade', arcade: { debug: false } },
   scene: [BootScene, PreloadScene, MainMenuScene, OfficeScene, OptionsScene],
 });
 
-const shell = document.querySelector<HTMLElement>('#game-shell');
 const applyScale = (scale: number) => {
   if (!shell) return;
-  shell.style.width = `${Math.min(96, scale)}vw`;
-  shell.style.maxWidth = `calc(${Math.min(96, scale)}vh * 16 / 9)`;
+  const maxWidth = Math.max(280, window.innerWidth - 36);
+  const maxHeight = Math.max(158, window.innerHeight - 36);
+  const fitWidth = Math.min(maxWidth, maxHeight * 16 / 9);
+  const targetWidth = 768 * Math.max(50, Math.min(200, scale)) / 100;
+  shell.style.width = `${Math.min(targetWidth, fitWidth)}px`;
+  shell.style.maxWidth = `${fitWidth}px`;
+  if (game.isBooted) game.scale.refresh();
 };
 window.addEventListener('display-scale', (event) => applyScale((event as CustomEvent<number>).detail));
 window.addEventListener('resize', () => applyScale(Number(localStorage.getItem('status-blocked-scale') ?? 100)));
 applyScale(Number(localStorage.getItem('status-blocked-scale') ?? 100));
+game.events.once('ready', () => applyScale(Number(localStorage.getItem('status-blocked-scale') ?? 100)));
 
 window.addEventListener('beforeunload', () => game.destroy(true));
