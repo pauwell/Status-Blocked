@@ -1,11 +1,16 @@
 import Phaser from 'phaser';
 import { campaign, type EmployeeId } from '../systems/CampaignState';
 import { SaveSystem } from '../systems/SaveSystem';
+import { TutorialDialogue, type TutorialPage } from '../ui/TutorialDialogue';
+import { WorkerDialogue } from '../ui/WorkerDialogue';
+import { getWorkerAdvice } from '../systems/WorkerAdvice';
+import { DevTaskConsole } from '../ui/DevTaskConsole';
+import { JirrationalBoard } from '../ui/JirrationalBoard';
+import { nextStep, type GuidanceTarget } from '../systems/Guidance';
+import type { WorkItem } from '../systems/GameplaySimulation';
 
 type Choice = { label: string; action: () => void; tone?: 'good' | 'bad' | 'plain' };
 type Station = { x: number; y: number; label: string; action: () => void };
-const MUTED = '#4d6954';
-const ACCENT = '#e66c4e';
 const HUD_DEPTH = 1000;
 const MODAL_DEPTH = 2000;
 
@@ -17,6 +22,7 @@ export class OfficeScene extends Phaser.Scene {
   private obstacles!: Phaser.Physics.Arcade.StaticGroup;
   private stations: Station[] = [];
   private panelItems: Phaser.GameObjects.GameObject[] = [];
+  private panelKeyHandler?: (event: KeyboardEvent) => void;
   private hint?: Phaser.GameObjects.Text;
   private deliveryBar?: Phaser.GameObjects.Rectangle;
   private moraleBar?: Phaser.GameObjects.Rectangle;
@@ -26,6 +32,16 @@ export class OfficeScene extends Phaser.Scene {
   private modalOpen = false;
   private lastReport = false;
   private tutorialStep = 0;
+  private lastTutorialStep = 0;
+  private tutorialDialogue?: TutorialDialogue;
+  private tutorialKeyHandler?: (event: KeyboardEvent) => void;
+  private workerDialogue?: WorkerDialogue;
+  private workerKeyHandler?: (event: KeyboardEvent) => void;
+  private devTaskConsole?: DevTaskConsole;
+  private board?: JirrationalBoard;
+  private boardKeyHandler?: (event: KeyboardEvent) => void;
+  private objectiveMarker?: Phaser.GameObjects.Image;
+  private objectiveLabel?: Phaser.GameObjects.Text;
   private resumeCampaign = false;
 
   constructor() { super('OfficeScene'); }
@@ -33,8 +49,29 @@ export class OfficeScene extends Phaser.Scene {
   init(data: { resume?: boolean }): void { this.resumeCampaign = data.resume ?? false; }
 
   create(): void {
-    if (!this.resumeCampaign || !SaveSystem.load(campaign)) campaign.reset();
-    this.tutorialStep = campaign.day === 1 && campaign.tick === 0 ? 0 : 6;
+    const restored = this.resumeCampaign && SaveSystem.load(campaign);
+    if (!restored) campaign.reset();
+    const tutorial = restored ? SaveSystem.loadTutorial() : null;
+    this.tutorialStep = tutorial?.step ?? (restored ? 6 : 0);
+    this.lastTutorialStep = tutorial?.lastShown ?? this.tutorialStep;
+    this.tutorialDialogue = undefined;
+    this.tutorialKeyHandler = undefined;
+    this.workerDialogue = undefined;
+    this.workerKeyHandler = undefined;
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.clearPanel();
+      this.dismissBoard();
+      this.devTaskConsole?.destroy();
+      this.devTaskConsole = undefined;
+      if (this.tutorialKeyHandler) window.removeEventListener('keydown', this.tutorialKeyHandler, true);
+      this.tutorialKeyHandler = undefined;
+      this.tutorialDialogue?.destroy();
+      this.tutorialDialogue = undefined;
+      if (this.workerKeyHandler) window.removeEventListener('keydown', this.workerKeyHandler, true);
+      this.workerKeyHandler = undefined;
+      this.workerDialogue?.destroy();
+      this.workerDialogue = undefined;
+    });
     this.lastReport = false;
     this.panelItems = [];
     this.modalOpen = false;
@@ -54,20 +91,25 @@ export class OfficeScene extends Phaser.Scene {
     this.physics.add.collider(this.player, this.walls);
     this.physics.add.collider(this.player, this.obstacles);
     this.physics.world.setBounds(0, 0, 384, 216);
-    this.cameras.main.setViewport(0, 0, 768, 432).setZoom(2).setScroll(-192, -108);
+    this.cameras.main.setViewport(0, 0, 1536, 864).setZoom(4).setScroll(-576, -324);
     this.cursors = this.input.keyboard!.createCursorKeys();
     this.keys = this.input.keyboard!.addKeys('W,A,S,D,E,SPACE,B,ESC') as Record<string, Phaser.Input.Keyboard.Key>;
     this.createHud();
     this.createStations();
+    this.createWayfinding();
+    const shell = document.getElementById('game-shell');
+    if (import.meta.env.DEV && shell) this.devTaskConsole = new DevTaskConsole(campaign, shell);
     this.input.keyboard?.on('keydown', (event: KeyboardEvent) => {
+      if (this.tutorialDialogue || this.workerDialogue) return;
       if (!this.modalOpen && (event.key.toLowerCase() === 'e' || event.code === 'Space')) this.nearby?.action();
       if (event.key.toLowerCase() === 'b' && !this.modalOpen) this.openBoard();
+      if (event.key.toLowerCase() === 't' && !this.modalOpen) this.showTutorialStep(true);
       if (event.key === 'Escape') { if (this.modalOpen) this.closePanel(); else this.openPause(); }
     });
     this.updateHint();
     this.refreshHud();
-    if (!this.resumeCampaign && campaign.day === 1 && campaign.tick === 0) this.openTutorialIntro();
-    else if (this.resumeCampaign && campaign.phase === 'End of Day') this.endDay();
+    if (!restored && campaign.day === 1 && campaign.tick === 0) this.openTutorialIntro();
+    else if (restored && campaign.phase === 'End of Day') this.endDay();
   }
 
   update(): void {
@@ -84,25 +126,28 @@ export class OfficeScene extends Phaser.Scene {
     if (this.player.body?.velocity.x) this.player.setFlipX(this.player.body.velocity.x < 0);
     this.refreshHud();
     this.nearby = this.stations.find((station) => Phaser.Math.Distance.Between(this.player.x, this.player.y, station.x, station.y) < 27);
+    this.updateWayfinding();
     this.updateHint();
   }
 
   private drawRoom(): void {
     for (let y = 0; y < 14; y++) for (let x = 0; x < 24; x++) {
-      let frame = (x + y) % 4 === 0 ? 1 : 0;
+      let frame = (x + y) % 2 === 0 ? 0 : 1;
       if (y === 0 || y === 13 || x === 0 || x === 23) frame = 2;
       if (y === 1 && x > 2 && x < 8) frame = 3;
-      if (x === 10 && y > 2 && y < 7) frame = 4;
+      if (x >= 9 && x <= 10 && y >= 2 && y <= 11) frame = 5;
+      if (x >= 2 && x <= 4 && y >= 6 && y <= 8) frame = 4;
+      if (x >= 19 && x <= 22 && y >= 8 && y <= 11) frame = 5;
       this.add.image(x * 16 + 8, y * 16 + 8, 'floor', frame).setDepth(-100);
     }
     // Fluorescent spill and partition shadows keep the compact room readable.
-    this.add.rectangle(190, 39, 348, 2, 0xfff0c1, 0.75).setDepth(-90);
-    this.add.rectangle(192, 111, 6, 66, 0x54775a).setDepth(-90);
-    this.add.rectangle(278, 111, 150, 3, 0x54775a).setDepth(-90);
-    this.add.rectangle(278, 111, 3, 48, 0x54775a).setDepth(-90);
-    this.add.rectangle(278, 163, 3, 42, 0x54775a).setDepth(-90);
-    this.add.rectangle(43, 119, 54, 28, 0x79a878).setDepth(-90);
-    this.add.rectangle(43, 119, 52, 2, 0xe66c4e).setDepth(-89);
+    this.add.rectangle(190, 39, 348, 2, 0xfff0c1, 0.32).setDepth(-90);
+    this.add.rectangle(192, 111, 6, 66, 0x64745d).setDepth(-90);
+    this.add.rectangle(278, 111, 150, 3, 0x64745d).setDepth(-90);
+    this.add.rectangle(278, 111, 3, 48, 0x64745d).setDepth(-90);
+    this.add.rectangle(278, 163, 3, 42, 0x64745d).setDepth(-90);
+    this.add.rectangle(43, 119, 54, 28, 0x648773).setDepth(-90);
+    this.add.rectangle(43, 119, 52, 2, 0xd5bd85).setDepth(-89);
     this.addText(43, 119, 'MEETING\nROOM', { fontFamily: 'Arial, sans-serif', fontSize: '8px', color: '#fff5db', align: 'center' }).setOrigin(0.5).setDepth(-89);
     this.add.rectangle(331, 42, 43, 24, 0x34766a).setDepth(-90);
     this.addText(331, 42, 'SYSTEMS\nCORNER', { fontFamily: 'Arial, sans-serif', fontSize: '7px', color: '#fff5db', align: 'center' }).setOrigin(0.5).setDepth(-89);
@@ -124,12 +169,16 @@ export class OfficeScene extends Phaser.Scene {
     this.addYSortedProp(153, 183, 5, 0xe4d990, 0.82);
     this.add.image(190, 60, 'props', 8).setDepth(-80);
     this.addYSortedProp(322, 171, 9);
+    this.add.image(125, 34, 'props', 10).setDepth(-80);
+    this.addYSortedProp(350, 151, 11);
+    this.addYSortedProp(44, 150, 2);
+    this.addYSortedProp(136, 88, 2);
     this.addYSortedProp(143, 132, 7);
     this.addYSortedProp(226, 181, 6);
     this.addYSortedProp(352, 185, 4);
     // Interactive app terminals: original desk/screen raster assets, not interface clones.
     const terminals = [
-      { x: 220, y: 45, app: 'JIRRATIONAL', frame: 1, color: '#b96a12' },
+      { x: 220, y: 45, app: 'BOARD [B]', frame: 1, color: '#4b3924' },
       { x: 280, y: 45, app: 'CONFLOOENCE', frame: 1, color: '#137f70' },
       { x: 220, y: 82, app: 'HELP.ME DESK', frame: 1, color: '#c84d38' },
       { x: 280, y: 82, app: 'AUTOMAYHEM', frame: 1, color: '#b96a12' },
@@ -139,6 +188,9 @@ export class OfficeScene extends Phaser.Scene {
       this.addYSortedProp(terminal.x, terminal.y, terminal.frame);
       this.addText(terminal.x, terminal.y + 15, terminal.app, { fontFamily: 'Arial, sans-serif', fontSize: '6px', color: terminal.color, fontStyle: 'bold' }).setOrigin(0.5).setDepth(terminal.y + 18);
     }
+    this.add.image(199, 60, 'ui-icons', 0).setDepth(HUD_DEPTH - 1);
+    this.add.image(253, 60, 'ui-icons', 1).setDepth(HUD_DEPTH - 1);
+    this.add.image(253, 97, 'ui-icons', 3).setDepth(HUD_DEPTH - 1);
     this.addYSortedProp(327, 83, 3);
   }
 
@@ -157,6 +209,9 @@ export class OfficeScene extends Phaser.Scene {
     this.addObstacle(226, 181, 27, 15); // server rack
     this.addObstacle(352, 185, 17, 15); // spare chair
     this.addObstacle(327, 83, 22, 16); // printer
+    this.addObstacle(350, 151, 18, 12); // storage shelf
+    this.addObstacle(44, 150, 16, 8); // meeting chair
+    this.addObstacle(136, 88, 16, 8); // spare chair
     this.addObstacle(278, 111, 150, 4); // partition rail
     this.addObstacle(278, 132, 4, 43);
     this.addObstacle(278, 184, 4, 39);
@@ -174,7 +229,7 @@ export class OfficeScene extends Phaser.Scene {
   }
 
   private addText(x: number, y: number, text: string, style: Phaser.Types.GameObjects.Text.TextStyle = {}): Phaser.GameObjects.Text {
-    return this.add.text(x, y, text, { ...style, resolution: 4 });
+    return this.add.text(x, y, text, { ...style, fontFamily: 'Segoe UI, Arial, sans-serif', resolution: 4 });
   }
 
   private feetDepth(y: number, displayHeight: number): number {
@@ -199,7 +254,36 @@ export class OfficeScene extends Phaser.Scene {
     this.moraleBar = this.add.rectangle(316, 9, 25, 3, 0xf5bd43).setOrigin(0, 0.5).setDepth(HUD_DEPTH + 2);
     this.apLabel = this.addText(376, 4, '3 AP', { fontFamily: 'Arial, sans-serif', fontSize: '8px', color: '#ffd45c' }).setOrigin(1, 0).setDepth(HUD_DEPTH + 1);
     this.add.rectangle(192, 207, 384, 18, 0x173a32, 0.99).setDepth(HUD_DEPTH);
-    this.hint = this.addText(192, 204, '', { fontFamily: 'Arial, sans-serif', fontSize: '8px', color: ACCENT, fontStyle: 'bold' }).setOrigin(0.5, 0).setDepth(HUD_DEPTH + 1);
+    const boardButton = this.add.rectangle(30, 207, 55, 14, 0xd2a15f).setInteractive({ useHandCursor: true }).setDepth(HUD_DEPTH + 1);
+    const boardLabel = this.addText(30, 207, 'B  BOARD', { fontSize: '7px', color: '#25382e', fontStyle: 'bold' }).setOrigin(0.5).setDepth(HUD_DEPTH + 2);
+    boardButton.on('pointerdown', () => { if (!this.modalOpen) this.openBoard(); });
+    boardButton.on('pointerover', () => boardButton.setFillStyle(0xe8c08a)); boardButton.on('pointerout', () => boardButton.setFillStyle(0xd2a15f));
+    boardLabel.setInteractive({ useHandCursor: true }).on('pointerdown', () => { if (!this.modalOpen) this.openBoard(); });
+    this.hint = this.addText(222, 204, '', { fontSize: '7px', color: '#f5e4ba', fontStyle: 'bold' }).setOrigin(0.5, 0).setDepth(HUD_DEPTH + 1);
+  }
+
+  private createWayfinding(): void {
+    this.objectiveMarker = this.add.image(0, 0, 'ui-icons', 4).setDepth(HUD_DEPTH - 1);
+    this.tweens.add({ targets: this.objectiveMarker, alpha: { from: 1, to: 0.65 }, duration: 700, yoyo: true, repeat: -1 });
+    this.add.rectangle(192, 27, 220, 11, 0x263e34, 0.95).setDepth(HUD_DEPTH - 2);
+    this.objectiveLabel = this.addText(192, 27, '', { fontSize: '6.5px', color: '#fff4d6', fontStyle: 'bold' }).setOrigin(0.5).setDepth(HUD_DEPTH - 1);
+    this.updateWayfinding();
+  }
+
+  private updateWayfinding(): void {
+    const suggestion = nextStep(campaign);
+    const positions: Partial<Record<GuidanceTarget, [number, number]>> = {
+      board: [239, 43], wiki: [299, 43], mina: [105, 54], jules: [105, 91], ash: [105, 150],
+      desk: [238, 80], automation: [299, 80], rovo: [268, 166],
+    };
+    const guidedTarget: GuidanceTarget | undefined = this.tutorialStep === 1 ? 'mina' : this.tutorialStep === 2 ? 'wiki' : this.tutorialStep === 3 ? 'board' : this.tutorialStep === 4 ? 'jules' : this.tutorialStep === 5 ? 'rovo' : undefined;
+    const target = campaign.time <= 0 ? 'pause' : guidedTarget ?? suggestion.target;
+    const guidedObjectives: Partial<Record<GuidanceTarget, string>> = { mina: 'Speak to Mina', wiki: 'Find the current guide', board: 'Inspect the workflow', jules: 'Assign the form to Jules', rovo: 'Verify RovoLution’s source' };
+    const destination = positions[target];
+    this.objectiveMarker?.setVisible(!!destination);
+    if (destination) this.objectiveMarker?.setPosition(...destination);
+    const objective = campaign.time <= 0 ? suggestion.objective : guidedTarget ? guidedObjectives[guidedTarget] ?? suggestion.objective : suggestion.objective;
+    this.objectiveLabel?.setText(`NEXT  ·  ${objective.toUpperCase()}${target === 'pause' ? '  [ESC]' : ''}`);
   }
 
   private createStations(): void {
@@ -207,7 +291,7 @@ export class OfficeScene extends Phaser.Scene {
       { x: 87, y: 62, label: 'Mina — Backend', action: () => this.openEmployee('mina') },
       { x: 87, y: 98, label: 'Jules — Frontend', action: () => this.openEmployee('jules') },
       { x: 87, y: 157, label: 'Ash — QA / DevOps', action: () => this.openEmployee('ash') },
-      { x: 220, y: 45, label: 'Jirrational board', action: () => this.openWorkflow() },
+      { x: 220, y: 45, label: 'Jirrational BOARD [B]', action: () => this.openBoard() },
       { x: 280, y: 45, label: 'ConFlooence search', action: () => this.openWiki() },
       { x: 220, y: 82, label: 'HELP.ME Desk queue', action: () => this.openHelpDesk() },
       { x: 280, y: 82, label: 'AutoMAYhem rules', action: () => this.openAutomation() },
@@ -215,7 +299,11 @@ export class OfficeScene extends Phaser.Scene {
       { x: 327, y: 83, label: 'Printer corner', action: () => this.openPrinter() },
     ];
     for (const station of this.stations) {
-      this.add.zone(station.x, station.y, 30, 28).setInteractive({ useHandCursor: true }).on('pointerdown', () => station.action()).setDepth(8);
+      const outline = this.add.rectangle(station.x, station.y, 34, 28).setStrokeStyle(1, 0xf6d071).setVisible(false).setDepth(HUD_DEPTH - 3);
+      const zone = this.add.zone(station.x, station.y, 30, 28).setInteractive({ useHandCursor: true }).setDepth(8);
+      zone.on('pointerover', () => { if (!this.modalOpen) outline.setVisible(true); });
+      zone.on('pointerout', () => outline.setVisible(false));
+      zone.on('pointerdown', () => { outline.setVisible(false); if (!this.modalOpen) station.action(); });
     }
   }
 
@@ -228,23 +316,82 @@ export class OfficeScene extends Phaser.Scene {
       4: 'TUTORIAL 4/5 · Assign Jules the form task; inspect estimate and dependencies.',
       5: 'TUTORIAL 5/5 · Verify RovoLution’s answer against its cited source.',
     };
+    if (this.nearby) { this.hint.setText(`E / SPACE  ${this.nearby.label.toUpperCase()}   ·   T HELP`); return; }
     if (prompts[this.tutorialStep]) { this.hint.setText(prompts[this.tutorialStep]); return; }
-    this.hint.setText(this.nearby ? `E / SPACE  ${this.nearby.label.toUpperCase()}     WASD / ARROWS MOVE     ESC PAUSE` : 'WASD / ARROWS MOVE     E / SPACE INTERACT     B BOARD     ESC PAUSE');
+    this.hint.setText('WASD MOVE   ·   E INTERACT   ·   T HELP   ·   ESC PAUSE');
   }
 
   private openTutorialIntro(): void {
-    this.openPanel('FIRST DAY / QUICK TOUR', 'Lead the team: talk with developers, clear blockers at terminals, and choose a sensible task.\nWASD / arrows move · E/Space interact · click stations or choices · Esc pauses.', [
-      { label: 'START THE GUIDED TUTORIAL', tone: 'good', action: () => { this.tutorialStep = 1; this.closePanel(); this.updateHint(); } },
-      { label: 'Skip tutorial', action: () => { this.tutorialStep = 6; this.closePanel(); } },
-    ], 'TUTORIAL / OPTIONAL BUT USEFUL');
+    this.showTutorialDialogue([
+      { title: 'Welcome to Atlazian', text: 'I’m Brovo. We have five working days to launch a laptop-request portal that employees can actually use.' },
+      { title: 'Your job as project lead', text: 'Clarify the request, unblock the tools, assign the team and make time for testing. You don’t write the code yourself.' },
+      { title: 'The Jirrational board', text: 'The board is our map of project work. Its cards show each ticket, status, owner and any blocker.' },
+      { title: 'Where to find the board', text: 'Press B, click BOARD at the bottom, or use the monitor marked BOARD in the upper middle of the office.' },
+      { title: 'Read a ticket', text: 'Open a card to see what is blocked and where to go next. Board → Workflow lets you inspect permissions and fields.' },
+      { title: 'Explore the office', text: 'Move with WASD or arrows. Press E or Space near a desk or monitor, or click it. The gold marker points to the next step.' },
+      { title: 'Get work moving', text: 'Assign an unblocked task, then start it. Developers make progress only when you advance work ticks from the pause menu.' },
+      { title: 'Time and help', text: 'Changes cost AP; inspection is free. Esc opens work ticks and the daily report. Progress carries into tomorrow.' },
+      { title: 'First: meet Mina', text: 'Find Mina at the upper-left desk and ask for help. Press T any time to hear my current guidance again.' },
+    ], () => { this.tutorialStep = 1; this.lastTutorialStep = 1; });
   }
 
   private openTutorialNudge(title: string, body: string, nextStep: number): void {
     this.tutorialStep = nextStep;
-    this.openPanel(title, body, [
-      { label: 'Continue', tone: 'good', action: () => { this.closePanel(); this.updateHint(); } },
-      { label: 'Skip remaining tutorial', action: () => { this.tutorialStep = 6; this.closePanel(); } },
-    ], 'GUIDED TOUR / YOUR PACE');
+    this.clearPanel();
+    this.lastTutorialStep = nextStep;
+    this.showTutorialDialogue([{ title, text: body }]);
+  }
+
+  private showTutorialStep(replay = false): void {
+    const steps: Record<number, TutorialPage> = {
+      1: { title: 'First: meet Mina', text: 'Find Mina at the upper-left desk. Walk up and press E, or click her desk.' },
+      2: { title: 'Follow the blocker', text: 'Mina needs clear requirements. Check ConFlooence for the current employee equipment guide.' },
+      3: { title: 'A workflow with opinions', text: 'Visit Jirrational. Inspect the shared workflow, fix the permission and remove the unused field.' },
+      4: { title: 'Give Jules the form', text: 'Speak to Jules and assign the form once its dependencies are ready. Each assignment costs 1 AP.' },
+      5: { title: 'Trust, but verify', text: 'Ask RovoLution for a summary. Check the cited guide before accepting any confident claims.' },
+      6: { title: 'You have the basics', text: 'Check the board with B. Use Esc to advance work ticks, review the day, or open display options.' },
+    };
+    const step = Math.max(1, Math.min(6, this.tutorialStep));
+    if (!replay && (this.tutorialStep < 1 || step <= this.lastTutorialStep || step === 6)) return;
+    this.lastTutorialStep = Math.max(this.lastTutorialStep, step);
+    const pages = [steps[step]];
+    if (step === 3) pages.push({ title: 'Keep an eye on the clock', text: 'If you run out of AP, press Esc and end the workday. Your progress carries over to tomorrow.' });
+    this.showTutorialDialogue(pages);
+  }
+
+  private showTutorialDialogue(pages: TutorialPage[], onDone: () => void = () => {}): void {
+    this.clearPanel();
+    this.devTaskConsole?.setVisible(false);
+    this.tutorialDialogue?.destroy();
+    if (this.tutorialKeyHandler) window.removeEventListener('keydown', this.tutorialKeyHandler, true);
+    this.modalOpen = true;
+    this.player.setVelocity(0);
+    this.hint?.setVisible(false);
+    const finish = (skip: boolean) => {
+      this.tutorialDialogue = undefined;
+      if (this.tutorialKeyHandler) window.removeEventListener('keydown', this.tutorialKeyHandler, true);
+      this.tutorialKeyHandler = undefined;
+      if (skip) { this.tutorialStep = 6; this.lastTutorialStep = 6; } else onDone();
+      this.modalOpen = false;
+      this.devTaskConsole?.setVisible(true);
+      this.hint?.setVisible(true);
+      this.updateHint();
+      SaveSystem.save(campaign);
+      SaveSystem.saveTutorial(this.tutorialStep, this.lastTutorialStep);
+    };
+    this.tutorialDialogue = new TutorialDialogue(this, pages, () => finish(false), () => finish(true));
+    // Handle conversation keys before Phaser's gameplay bindings, without advancing the office beneath the dialogue.
+    this.tutorialKeyHandler = (event: KeyboardEvent) => {
+      if (event.target instanceof Element && event.target.closest('.dev-console')) return;
+      if (event.repeat) return;
+      if (event.key === 'Enter' || event.code === 'Space' || event.key === 'Escape') {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        if (event.key === 'Escape') this.tutorialDialogue?.skip();
+        else this.tutorialDialogue?.advance();
+      }
+    };
+    window.addEventListener('keydown', this.tutorialKeyHandler, true);
   }
 
   private refreshHud(): void {
@@ -256,22 +403,27 @@ export class OfficeScene extends Phaser.Scene {
 
   private openPanel(title: string, body: string, choices: Choice[], eyebrow = 'ATLazian / INTERNAL SYSTEM'): void {
     this.clearPanel(); this.modalOpen = true; this.player.setVelocity(0); this.hint?.setVisible(false);
-    const veil = this.add.rectangle(192, 108, 384, 216, 0x173a32, 0.97).setInteractive().setDepth(MODAL_DEPTH);
-    const bg = this.add.rectangle(192, 108, 362, 176, 0xfff3d7, 1).setStrokeStyle(2, 0xe66c4e).setDepth(MODAL_DEPTH + 1);
-    const head = this.add.rectangle(192, 39, 358, 36, 0x285d4f).setDepth(MODAL_DEPTH + 2);
-    const tag = this.addText(22, 23, eyebrow.toUpperCase(), { fontFamily: 'Arial, sans-serif', fontSize: '8px', color: '#f5bd43', letterSpacing: 1 }).setDepth(MODAL_DEPTH + 3);
-    const titleText = this.addText(22, 37, title, { fontFamily: 'Arial, sans-serif', fontSize: '13px', color: '#fff5db', fontStyle: 'bold' }).setDepth(MODAL_DEPTH + 3);
-    const bodyText = this.addText(22, 62, body, { fontFamily: 'Arial, sans-serif', fontSize: '7.5px', color: MUTED, lineSpacing: 2, maxLines: 6, fixedWidth: 320, fixedHeight: 54, wordWrap: { width: 320 } }).setDepth(MODAL_DEPTH + 3);
+    this.devTaskConsole?.setVisible(false);
+    const jira = /JIRRATIONAL|WORKFLOW|TRANSITION|PERMISSION|FIELD REMOVED|COLUMN MAPPED|BOARD SETTINGS|SHARED WORKFLOW|ONE-OFF WORKAROUND/i.test(`${title} ${eyebrow}`);
+    const veil = this.add.rectangle(192, 108, 384, 216, 0x192521, 0.94).setInteractive().setDepth(MODAL_DEPTH);
+    const bg = this.add.rectangle(192, 108, 362, 176, jira ? 0xf2f3ef : 0xf3efe1, 1).setStrokeStyle(1, jira ? 0x94a99c : 0x879485).setDepth(MODAL_DEPTH + 1);
+    const head = this.add.rectangle(192, 39, 360, 36, jira ? 0x284f48 : 0x34493e).setDepth(MODAL_DEPTH + 2);
+    const tag = this.addText(22, 23, eyebrow.toUpperCase(), { fontSize: '8px', color: '#e5c08b', letterSpacing: 1 }).setDepth(MODAL_DEPTH + 3);
+    const titleText = this.addText(22, 37, title, { fontSize: '13px', color: '#fffaf0', fontStyle: 'bold' }).setDepth(MODAL_DEPTH + 3);
+    const bodyText = this.addText(22, 62, body, { fontSize: '8px', color: '#33443a', lineSpacing: 2, maxLines: 6, fixedWidth: 320, fixedHeight: 54, wordWrap: { width: 320 } }).setDepth(MODAL_DEPTH + 3);
     const maxRows = 5;
     const buttonTop = 128;
     const safeSpacing = 14;
+    let selected = 0;
+    const buttons: Phaser.GameObjects.Rectangle[] = [];
     choices.slice(0, maxRows).forEach((choice, index) => {
       const y = buttonTop + index * safeSpacing;
-      const color = choice.tone === 'good' ? 0x168276 : choice.tone === 'bad' ? 0xe66c4e : 0xe6a839;
-      const labelColor = choice.tone === 'plain' ? '#173a32' : '#fff5db';
-      const rect = this.add.rectangle(192, y, 324, 12, color).setStrokeStyle(1, 0xfff5db).setInteractive({ useHandCursor: true }).setDepth(MODAL_DEPTH + 2);
-      const label = this.addText(36, y - 5, choice.label, { fontFamily: 'Arial, sans-serif', fontSize: '8px', color: labelColor, fontStyle: 'bold', fixedWidth: 306 }).setDepth(MODAL_DEPTH + 3);
-      rect.on('pointerover', () => rect.setFillStyle(choice.tone === 'good' ? 0x219b89 : choice.tone === 'bad' ? 0xf18460 : 0xf4c95c));
+      const color = choice.tone === 'good' ? (jira ? 0x396b58 : 0x466653) : choice.tone === 'bad' ? 0x9a5c4a : (jira ? 0xdfe7de : 0xdedbc9);
+      const labelColor = choice.tone === 'good' || choice.tone === 'bad' ? '#fffaf0' : '#293c31';
+      const rect = this.add.rectangle(192, y, 324, 12, color).setStrokeStyle(1, 0xb9c0ab).setInteractive({ useHandCursor: true }).setDepth(MODAL_DEPTH + 2);
+      const label = this.addText(36, y - 5, `${index + 1}. ${choice.label}`, { fontFamily: 'Arial, sans-serif', fontSize: '8px', color: labelColor, fontStyle: 'bold', fixedWidth: 306 }).setDepth(MODAL_DEPTH + 3);
+      buttons.push(rect);
+      rect.on('pointerover', () => { selected = index; buttons.forEach((button, i) => button.setStrokeStyle(i === selected ? 2 : 1, i === selected ? 0xc38550 : 0xb9c0ab)); rect.setFillStyle(choice.tone === 'good' ? 0x5b8067 : choice.tone === 'bad' ? 0xb4715b : 0xcacdb8); });
       rect.on('pointerout', () => rect.setFillStyle(color));
       rect.on('pointerdown', () => choice.action()); label.setInteractive().on('pointerdown', () => choice.action());
       this.panelItems.push(rect, label);
@@ -279,21 +431,86 @@ export class OfficeScene extends Phaser.Scene {
     const close = this.addText(351, 23, '×', { fontFamily: 'Arial, sans-serif', fontSize: '13px', color: '#ef9a80', fontStyle: 'bold' }).setOrigin(0.5).setInteractive({ useHandCursor: true }).setDepth(MODAL_DEPTH + 3);
     close.on('pointerdown', () => this.closePanel());
     this.panelItems.push(veil, bg, head, tag, titleText, bodyText, close);
+    if (buttons[0]) buttons[0].setStrokeStyle(2, 0xc38550);
+    this.panelKeyHandler = (event: KeyboardEvent) => {
+      if (event.target instanceof Element && event.target.closest('.dev-console')) return;
+      if (event.repeat) return;
+      const shown = choices.slice(0, maxRows);
+      if (event.key === 'Escape') { event.preventDefault(); event.stopImmediatePropagation(); this.closePanel(); return; }
+      if (!shown.length) return;
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault(); event.stopImmediatePropagation();
+        selected = (selected + (event.key === 'ArrowDown' ? 1 : -1) + shown.length) % shown.length;
+        buttons.forEach((button, i) => button.setStrokeStyle(i === selected ? 2 : 1, i === selected ? 0xc38550 : 0xb9c0ab));
+      } else if (event.key === 'Enter' || event.code === 'Space' || /^[1-5]$/.test(event.key)) {
+        const index = /^[1-5]$/.test(event.key) ? Number(event.key) - 1 : selected;
+        if (shown[index]) { event.preventDefault(); event.stopImmediatePropagation(); shown[index].action(); }
+      }
+    };
+    window.addEventListener('keydown', this.panelKeyHandler, true);
     SaveSystem.save(campaign);
+    SaveSystem.saveTutorial(this.tutorialStep, this.lastTutorialStep);
   }
 
-  private clearPanel(): void { this.panelItems.forEach((item) => item.destroy()); this.panelItems = []; }
-  private closePanel(): void { this.clearPanel(); this.modalOpen = false; this.hint?.setVisible(true); this.updateHint(); }
+  private clearPanel(): void {
+    if (this.panelKeyHandler) window.removeEventListener('keydown', this.panelKeyHandler, true);
+    this.panelKeyHandler = undefined;
+    this.panelItems.forEach((item) => item.destroy()); this.panelItems = [];
+  }
+  private closePanel(): void {
+    this.clearPanel(); this.modalOpen = false; this.hint?.setVisible(true); this.updateHint();
+    this.devTaskConsole?.setVisible(true);
+    this.showTutorialStep();
+  }
+
+  private showWorkerDialogue(id: EmployeeId, line: string, choices: Choice[]): void {
+    this.clearPanel();
+    this.devTaskConsole?.setVisible(false);
+    this.workerDialogue?.destroy();
+    if (this.workerKeyHandler) window.removeEventListener('keydown', this.workerKeyHandler, true);
+    this.modalOpen = true;
+    this.player.setVelocity(0);
+    this.hint?.setVisible(false);
+    const roles: Record<EmployeeId, string> = { mina: 'Backend', jules: 'Frontend', ash: 'QA / DevOps' };
+    const release = () => {
+      if (this.workerKeyHandler) window.removeEventListener('keydown', this.workerKeyHandler, true);
+      this.workerKeyHandler = undefined;
+      this.workerDialogue = undefined;
+    };
+    this.workerDialogue = new WorkerDialogue(this, id, roles[id], `${id}-portrait`, line, choices,
+      (choice) => { release(); choice.action(); },
+      () => { release(); this.closePanel(); },
+    );
+    this.workerKeyHandler = (event: KeyboardEvent) => {
+      if (event.target instanceof Element && event.target.closest('.dev-console')) return;
+      if (event.repeat) return;
+      if (this.workerDialogue?.handleKey(event)) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }
+    };
+    window.addEventListener('keydown', this.workerKeyHandler, true);
+    SaveSystem.save(campaign);
+    SaveSystem.saveTutorial(this.tutorialStep, this.lastTutorialStep);
+  }
 
   private openEmployee(id: EmployeeId): void {
     const names = { mina: 'Mina', jules: 'Jules', ash: 'Ash' };
     if (id === 'mina' && this.tutorialStep === 1) this.tutorialStep = 2;
     const developer = campaign.inspectDeveloper(id);
-    const taskId = id === 'mina' ? 'LP-3' : id === 'jules' ? 'LP-2' : 'LP-4';
+    const assigned = developer?.assigned.find((workId) => {
+      const work = campaign.inspectWorkItem(workId);
+      return work && work.assignee === id && work.status !== 'Done' && work.status !== 'Cancelled';
+    });
+    const taskId = assigned ?? (id === 'mina' ? 'LP-3' : id === 'jules' ? 'LP-2' : 'LP-4');
     const task = campaign.inspectWorkItem(taskId)!;
     const skills = Object.entries(developer?.skills ?? {}).map(([skill, level]) => `${skill} ${level}`).join(' · ');
     const blockers = task.blockers.map((entry) => `• ${entry.message}`).join('\n') || 'No current blocker is recorded.';
-    const copy = `${skills.toUpperCase()}\nFOCUS ${developer?.focus ?? 0} · STRESS ${developer?.stress ?? 0} · CAPACITY ${developer?.capacity ?? 0}\nTASK ${task.id}: ${task.title}\nEFFORT ${task.remaining}/${task.estimate} · ${task.status}\n${blockers}`;
+    const spoken: Record<EmployeeId, string> = {
+      mina: task.blockers.length ? 'I can handle the integration, but I need clear requirements and a reliable routing guide.' : 'The routing work looks actionable. Shall we review the next step?',
+      jules: task.blockers.length ? 'I can build the form. First, we need requirements and a transition I can actually use.' : 'The form is ready for focused work. What would you like to do?',
+      ash: task.blockers.length ? 'I can check the approval flow, but this process has a blocker we should inspect.' : 'The approval work is in a better place. Let’s check what remains.',
+    };
     const choices: Choice[] = [];
     if (task.assignee !== id && task.status !== 'Done') choices.push({
       label: `Assign ${task.id} (${task.estimate} effort · 1 AP)`, tone: 'good', action: () => {
@@ -304,7 +521,7 @@ export class OfficeScene extends Phaser.Scene {
           this.openPanel('ASSIGNMENT NOT READY', result.reason ?? 'The task cannot be assigned yet.', actions);
           return;
         }
-        if (id === 'jules' && this.tutorialStep === 4) this.openTutorialNudge('TUTORIAL / STEP 5 OF 5', 'Jules owns the form task. Ask RovoLution for a summary, then verify its source trail before trusting the answer.', 5);
+        if (id === 'jules' && this.tutorialStep === 4) this.openTutorialNudge('Good delegation', 'Jules owns the form task. Ask RovoLution for a summary, then verify its source before trusting the answer.', 5);
         else this.openPanel('WORK ASSIGNED', `${task.id} is now owned by ${names[id]}. Remaining effort and blockers stay on the shared ticket.`, [{ label: 'Return to desk', action: () => this.openEmployee(id) }, { label: 'Close', action: () => this.closePanel() }]);
       },
     });
@@ -330,7 +547,11 @@ export class OfficeScene extends Phaser.Scene {
       if (result.ok) campaign.transitionWorkItem(task.id, 'Done', { id, roles: new Set(['qa']) }, { component: 'Portal', riskClass: 'standard', testPlan: 'normal and rejected paths passed' });
       this.openPanel(result.ok ? 'QA ACCEPTED' : 'QA NOT READY', result.ok ? `${task.id} passed both paths and entered Done with a linked test result.` : result.reason ?? 'No change.', [{ label: 'Return to desk', action: () => this.openEmployee(id) }]);
     } });
-    choices.push({ label: 'Inspect blockers and dependencies (free)', action: () => this.openPanel(`${names[id]} / WORK ITEM INSPECTION`, `${task.id} dependencies: ${task.dependencies.length ? task.dependencies.join(', ') : 'none'}\nRequired skills: ${Object.keys(task.requiredSkills).join(', ')}\nLinked documents: ${task.linkedDocuments.length ? task.linkedDocuments.join(', ') : 'none'}\n\n${blockers}`, [{ label: 'Back to check-in', action: () => this.openEmployee(id) }, { label: 'Close', action: () => this.closePanel() }]) });
+    choices.unshift({ label: 'Ask for help with this task', action: () => this.showWorkerDialogue(id, getWorkerAdvice(campaign, id, task), [
+      { label: 'Back to conversation', action: () => this.openEmployee(id) },
+      { label: 'Close conversation', action: () => this.closePanel() },
+    ]) });
+    choices.push({ label: 'Inspect task and team stats', action: () => this.openPanel(`${names[id]} / WORK ITEM INSPECTION`, `${task.id}: ${task.title} · ${task.remaining}/${task.estimate} effort · ${task.status}\n${blockers}\nDependencies: ${task.dependencies.join(', ') || 'none'} · Sources: ${task.linkedDocuments.join(', ') || 'none'}\nFOCUS ${developer?.focus ?? 0} · STRESS ${developer?.stress ?? 0} · CAPACITY ${developer?.capacity ?? 0}\n${skills.toUpperCase()}`, [{ label: 'Back to conversation', action: () => this.openEmployee(id) }, { label: 'Close', action: () => this.closePanel() }]) });
     choices.push({ label: 'Browse other actionable work', action: () => {
       const candidates = [...campaign.workItems.values()].filter((item) => item.status !== 'Done' && item.status !== 'Cancelled');
       const workChoices: Choice[] = candidates.slice(0, 4).map((item) => ({
@@ -344,24 +565,57 @@ export class OfficeScene extends Phaser.Scene {
       this.openPanel(`${names[id]} / AVAILABLE WORK`, 'Assignment requires capacity, matching skills, project access and satisfied hard dependencies. Blockers remain visible after assignment.', workChoices);
     } });
     choices.push({ label: 'Close check-in', action: () => this.closePanel() });
-    this.openPanel(`${names[id]} / DESK CHECK-IN`, copy, choices, 'TEAM / DELEGATION');
+    this.showWorkerDialogue(id, spoken[id], choices);
   }
 
   private openBoard(): void {
-    const board = campaign.boardItems();
-    const blockerLabels: Record<string, string> = {
-      requirements: 'requirements unclear', permission: 'project-admin transition', dependency: 'waiting on prerequisites',
-      documentation: 'current routing source missing', 'required-field': 'unused Business Value required', 'automation-loop': 'self-triggering rule',
-      access: 'assignee cannot read source', review: 'QA defect recorded',
+    this.clearPanel();
+    this.devTaskConsole?.setVisible(false);
+    this.dismissBoard();
+    this.modalOpen = true;
+    this.player.setVelocity(0);
+    this.hint?.setVisible(false);
+    this.board = new JirrationalBoard(this, campaign, {
+      close: () => { this.dismissBoard(); this.closePanel(); },
+      workflow: () => { this.dismissBoard(); this.openWorkflow(); },
+      openIssue: (item) => { this.dismissBoard(); this.openBoardNextStep(item); },
+      mapStatus: (status) => {
+        this.dismissBoard();
+        this.openPanel('BOARD / HIDDEN STATUS', `Work in “${status}” still exists but is not mapped to a board column. Mapping it costs 1 AP.`, [
+          { label: `Map ${status} to a column (1 AP)`, tone: 'good', action: () => {
+            const result = campaign.setBoardStatusMapped(status, true);
+            this.openPanel(result.ok ? 'COLUMN MAPPED' : 'MAPPING NOT APPLIED', result.ok ? `${status} items are visible without changing their workflow status.` : result.reason ?? 'No change.', [{ label: 'Back to board', action: () => this.openBoard() }]);
+          } },
+          { label: 'Back to board', action: () => this.openBoard() },
+        ], 'JIRRATIONAL / BOARD SETTINGS');
+      },
+    });
+    this.boardKeyHandler = (event: KeyboardEvent) => {
+      if (event.target instanceof Element && event.target.closest('.dev-console')) return;
+      if (this.board?.handleKey(event)) { event.preventDefault(); event.stopImmediatePropagation(); }
     };
-    const summary = board.visible.map((item) => `${item.id} ${item.status} · ${item.blockers[0] ? blockerLabels[item.blockers[0].code] : `${item.remaining}/${item.estimate} effort`}`).join('\n');
-    const choices: Choice[] = [
-      { label: 'Inspect workflow permissions and required fields', tone: 'good', action: () => this.openWorkflow() },
-      { label: 'Open LP-1 requirements record', action: () => this.openWiki() },
-    ];
-    if (board.hiddenByStatus.length) choices.push({ label: `${board.hiddenByStatus.length} item(s) hidden by status mapping`, tone: 'bad', action: () => this.openPanel('BOARD FILTER / STATUS MAPPING', `${board.hiddenByStatus.map((item) => `${item.id} exists in ${item.status}, but that status has no mapped column.`).join('\n')}\n\nThe work items still exist; the board view is not the source of truth.`, [{ label: 'Map Needs Information column (1 AP)', tone: 'good', action: () => { const result = campaign.setBoardStatusMapped('Needs Information', true); this.openPanel(result.ok ? 'COLUMN MAPPED' : 'MAPPING NOT APPLIED', result.ok ? 'Tickets in Needs Information are visible again without changing their status.' : result.reason ?? 'No change.', [{ label: 'Back to board', action: () => this.openBoard() }]); } }, { label: 'Back to board', action: () => this.openBoard() }]) });
-    choices.push({ label: 'Close board', action: () => this.closePanel() });
-    this.openPanel('JIRRATIONAL / LAPTOP PROJECT BOARD', summary || 'No work items match this board view.', choices, `DAY ${campaign.day} / ${campaign.phase.toUpperCase()}`);
+    window.addEventListener('keydown', this.boardKeyHandler, true);
+    SaveSystem.save(campaign);
+  }
+
+  private dismissBoard(): void {
+    if (this.boardKeyHandler) window.removeEventListener('keydown', this.boardKeyHandler, true);
+    this.boardKeyHandler = undefined;
+    this.board?.destroy();
+    this.board = undefined;
+  }
+
+  private openBoardNextStep(item: WorkItem): void {
+    if (item.dependencies.includes('LP-1') && campaign.inspectWorkItem('LP-1')?.status !== 'Done') this.openWiki();
+    else if (item.id === 'LP-1') this.openWiki();
+    else if (item.id === 'LP-2' && item.blockers.some((blocker) => blocker.code === 'permission')) this.openWorkflow();
+    else if (item.id === 'LP-2') this.openEmployee('jules');
+    else if (item.id === 'LP-3' && (!item.linkedDocuments.includes('DOC-CURRENT') || !campaign.documents.get('DOC-CURRENT')?.readableBy.has('mina'))) this.openWiki();
+    else if (item.id === 'LP-3') this.openEmployee('mina');
+    else if (item.id === 'LP-4') this.openWorkflow();
+    else if (item.id === 'LP-5') this.openEmployee('ash');
+    else if (item.id === 'LP-6') this.openAutomation();
+    else this.openPanel(item.id, 'Inspect this item on the board and speak to its owner.', [{ label: 'Back to board', action: () => this.openBoard() }]);
   }
 
   private openWorkflow(): void {
@@ -374,12 +628,12 @@ export class OfficeScene extends Phaser.Scene {
       const result = campaign.isolateLaptopWorkflow();
       this.openPanel(result.ok ? 'WORKFLOW COPY CREATED' : 'CLONE NOT APPLIED', result.ok ? `${shared} remain on the original scheme. The laptop project now has a separate copy; the copy adds a small maintenance obligation.` : result.reason ?? 'No change.', [{ label: 'Continue to permission fix', tone: 'good', action: () => this.openWorkflow() }, { label: 'Close', action: () => this.closePanel() }]);
     } });
-    if (transition?.roles.has('project-admin')) choices.push({ label: 'Allow developer role: Ready → In Progress (1 AP)', tone: 'good', action: () => {
+    if (!transition?.roles.has('developer')) choices.push({ label: 'Allow developer role: Ready → In Progress (1 AP)', tone: 'good', action: () => {
       const result = campaign.fixDeveloperTransitionPermission();
       if (result.ok && campaign.workflowFixed && this.tutorialStep === 3) this.tutorialStep = 4;
       this.openPanel(result.ok ? 'PERMISSION UPDATED' : 'SHARED WORKFLOW PROTECTED', result.ok ? campaign.workflowFixed ? 'Both workflow blockers are fixed. The directed start transition is available and the unused field is removed.' : 'The permission is fixed. Remove dashboard-only Business Value from LP-4 to finish this workflow puzzle.' : result.reason ?? 'Change not applied.', [{ label: 'Review workflow', action: () => this.openWorkflow() }, { label: 'Back to office', action: () => this.closePanel() }]);
     } });
-    if (campaign.requiredFields.has('businessValue')) choices.push({ label: 'Remove unused Business Value from LP-4 (1 AP)', tone: 'good', action: () => {
+    if (campaign.approvalTransitionFields.has('businessValue')) choices.push({ label: 'Remove unused Business Value from LP-4 (1 AP)', tone: 'good', action: () => {
       const result = campaign.removeUnusedBusinessValueField();
       if (result.ok && campaign.workflowFixed && this.tutorialStep === 3) this.tutorialStep = 4;
       this.openPanel(result.ok ? 'FIELD REMOVED / APPROVAL RETAINED' : 'CHANGE NOT APPLIED', result.ok ? campaign.workflowFixed ? 'Both workflow blockers are fixed. Employee justification remains required.' : 'The employee justification remains. LP-2 still needs the developer transition permission.' : result.reason ?? 'No change.', [{ label: 'Back to workflow', action: () => this.openWorkflow() }, { label: 'Close', action: () => this.closePanel() }]);
@@ -392,7 +646,7 @@ export class OfficeScene extends Phaser.Scene {
       } },
       { label: 'Back to workflow', action: () => this.openWorkflow() },
     ], 'INSPECT / CHOOSE A TRADE-OFF') });
-    choices.push({ label: 'Close workflow', action: () => this.closePanel() });
+    choices.push({ label: 'Back to project board', action: () => this.openBoard() });
     this.openPanel('JIRRATIONAL / WORKFLOW & PERMISSIONS', `LP-2 Ready → In Progress roles: ${[...(transition?.roles ?? [])].join(', ')}\nLP-4 blockers: ${lp4.blockers.map((entry) => entry.message).join('; ') || 'none'}\nScope: ${campaign.workflowCopyIsolated ? 'Laptop Project copy' : `shared with ${shared}`}\nFields retained: component, risk class and test plan.`, choices, 'JIRRATIONAL / CONFIGURATION');
   }
 
@@ -400,14 +654,15 @@ export class OfficeScene extends Phaser.Scene {
     const docs = campaign.searchDocuments('laptop employee hardware', 'lead');
     const current = campaign.documents.get('DOC-CURRENT')!;
     const lp3 = campaign.inspectWorkItem('LP-3')!;
+    const routingReader = lp3.assignee && lp3.assignee !== 'lead' ? lp3.assignee : 'mina';
     const choices: Choice[] = [
       { label: `${current.title} — ${current.owner} — current, linked to LP-3`, tone: 'good', action: () => this.openCurrentDocument() },
       { label: 'Laptop Provisioning — 2022 — superseded', tone: 'bad', action: () => this.openPanel('STALE SOURCE / PROVENANCE', 'Owned by a former IT owner and routes to a retired queue. Search ranking is not proof of freshness.', [{ label: 'Back to search', action: () => this.openWiki() }]) },
       { label: 'Hardware Requests — Contractors — different audience', action: () => this.openPanel('WRONG AUDIENCE', 'This page is current, but it describes contractor onboarding rather than employee laptop requests.', [{ label: 'Back to search', action: () => this.openWiki() }]) },
     ];
-    if (lp3.assignee && !current.readableBy.has(lp3.assignee)) choices.push({ label: `Grant ${lp3.assignee} current-page access (1 AP)`, tone: 'good', action: () => {
-      const result = campaign.grantDocumentAccess('DOC-CURRENT', lp3.assignee as EmployeeId);
-      this.openPanel(result.ok ? 'ACCESS GRANTED' : 'ACCESS NOT CHANGED', result.ok ? `${lp3.assignee} can now read the authoritative employee routing map.` : result.reason ?? 'No change.', [{ label: 'Back to document', action: () => this.openCurrentDocument() }, { label: 'Close', action: () => this.closePanel() }]);
+    if (!current.readableBy.has(routingReader)) choices.push({ label: `Grant ${routingReader} current-page access (1 AP)`, tone: 'good', action: () => {
+      const result = campaign.grantDocumentAccess('DOC-CURRENT', routingReader);
+      this.openPanel(result.ok ? 'ACCESS GRANTED' : 'ACCESS NOT CHANGED', result.ok ? `${routingReader} can now read the authoritative employee routing map.` : result.reason ?? 'No change.', [{ label: 'Back to document', action: () => this.openCurrentDocument() }, { label: 'Close', action: () => this.closePanel() }]);
     } });
     choices.push({ label: 'Close search', action: () => this.closePanel() });
     this.openPanel('CONFLOOENCE / DOCUMENT ARCHAEOLOGY', `${docs.length} plausible pages. Compare ownership, audience, freshness and linked tickets.\nLP-3 blocker: ${lp3.blockers.find((entry) => entry.code === 'documentation')?.message ?? 'source linked'}`, choices, 'CONFLOOENCE / PROVENANCE');
@@ -483,7 +738,15 @@ export class OfficeScene extends Phaser.Scene {
     const choices: Choice[] = [];
     if (result.sourceIds.length) choices.push({ label: `Verify cited source trail: ${sourceList}`, tone: 'good', action: () => {
       const verified = campaign.verifyRovoClaim('lead', result.sourceIds);
-      if (verified.ok && this.tutorialStep === 5) this.tutorialStep = 6;
+      if (verified.ok && this.tutorialStep === 5) {
+        this.tutorialStep = 6;
+        this.lastTutorialStep = 6;
+        this.showTutorialDialogue([
+          { title: 'Source checked. Nice work.', text: 'The current guide supports the request fields. It says nothing about a default office.' },
+          { title: 'You have the basics', text: 'I’ll be nearby. Press T to ask me for a reminder; use Esc to advance work or review the day.' },
+        ]);
+        return;
+      }
       this.openPanel(verified.ok ? 'SOURCE VERIFIED' : 'VERIFICATION BLOCKED', verified.ok ? `The current guide supports employee, department, laptop type and business justification. It does not support the “default office” assumption. Confidence ${result.confidence}% is not proof.${this.tutorialStep === 6 ? '\n\nTUTORIAL COMPLETE: Queue triage and safe automation are optional next stops.' : ''}` : verified.reason ?? 'Check the authoritative source.', [{ label: 'Close', action: () => this.closePanel() }], 'ROVOLUTION / SOURCE TRACE');
     } });
     choices.push({ label: 'Accept the unsupported “default office” assumption', tone: 'bad', action: () => {

@@ -1,0 +1,93 @@
+import Phaser from 'phaser';
+import { PortraitAnimation } from './PortraitAnimation';
+
+export interface TutorialPage {
+  title: string;
+  text: string;
+}
+
+/** A screen-space conversation with the office coordinator; no campaign state lives here. */
+export class TutorialDialogue {
+  private readonly container: Phaser.GameObjects.Container;
+  private readonly pageTitle: Phaser.GameObjects.Text;
+  private readonly body: Phaser.GameObjects.Text;
+  private readonly pageIndicator: Phaser.GameObjects.Text;
+  private readonly nextLabel: Phaser.GameObjects.Text;
+  private readonly portrait: Phaser.GameObjects.Sprite;
+  private readonly speakingAnimation: PortraitAnimation;
+  private pageIndex = 0;
+
+  constructor(
+    scene: Phaser.Scene,
+    private readonly pages: TutorialPage[],
+    private readonly onDone: () => void,
+    private readonly onSkip: () => void,
+  ) {
+    this.container = scene.add.container(0, 0).setDepth(3000);
+    const shade = scene.add.rectangle(192, 108, 384, 216, 0x182122, 0.38).setInteractive();
+    const shadow = scene.add.rectangle(157, 170, 294, 80, 0x182122, 0.45).setOrigin(0.5);
+    const panel = scene.add.rectangle(154, 166, 292, 80, 0xf5f0e2).setStrokeStyle(2, 0x38483f);
+    const accent = scene.add.rectangle(11, 166, 5, 76, 0xc57949);
+    const rule = scene.add.rectangle(153, 183, 270, 1, 0xc5c7ae);
+    const name = scene.add.text(23, 130, 'BROVO  /  OFFICE COORDINATOR', {
+      fontFamily: 'Segoe UI, Arial, sans-serif', fontSize: '7px', fontStyle: 'bold', color: '#8a4d32', resolution: 4,
+    });
+    this.pageTitle = scene.add.text(23, 143, '', {
+      fontFamily: 'Segoe UI, Arial, sans-serif', fontSize: '11px', fontStyle: 'bold', color: '#26372e', resolution: 4,
+    });
+    this.body = scene.add.text(23, 159, '', {
+      fontFamily: 'Segoe UI, Arial, sans-serif', fontSize: '8px', color: '#34433a', lineSpacing: 1,
+      wordWrap: { width: 246 }, resolution: 4,
+    });
+    this.pageIndicator = scene.add.text(24, 190, '', {
+      fontFamily: 'Segoe UI, Arial, sans-serif', fontSize: '7px', color: '#67766a', resolution: 4,
+    });
+    const skip = scene.add.rectangle(142, 194, 54, 15, 0xe7e1d1).setStrokeStyle(1, 0x9ca99a).setInteractive({ useHandCursor: true });
+    const skipLabel = scene.add.text(142, 194, 'SKIP', {
+      fontFamily: 'Segoe UI, Arial, sans-serif', fontSize: '7px', fontStyle: 'bold', color: '#3e5548', resolution: 4,
+    }).setOrigin(0.5);
+    const next = scene.add.rectangle(226, 194, 96, 15, 0x385c4c).setInteractive({ useHandCursor: true });
+    this.nextLabel = scene.add.text(226, 194, '', {
+      fontFamily: 'Segoe UI, Arial, sans-serif', fontSize: '7px', fontStyle: 'bold', color: '#fffaf0', resolution: 4,
+    }).setOrigin(0.5);
+    skip.on('pointerdown', () => this.skip());
+    next.on('pointerdown', () => this.advance());
+    skip.on('pointerover', () => skip.setFillStyle(0xd6d0bf));
+    skip.on('pointerout', () => skip.setFillStyle(0xe7e1d1));
+    next.on('pointerover', () => next.setFillStyle(0x507764));
+    next.on('pointerout', () => next.setFillStyle(0x385c4c));
+    // Position from the bottom-right edge, so Brovo appears to lean into the screen.
+    this.portrait = scene.add.sprite(384, 216, 'tutorial-guide', 0).setOrigin(1, 1).setScale(1.35);
+    this.speakingAnimation = new PortraitAnimation(scene, this.portrait);
+    this.container.add([shade, shadow, panel, accent, rule, name, this.pageTitle, this.body, this.pageIndicator, skip, skipLabel, next, this.nextLabel, this.portrait]);
+    this.renderPage();
+  }
+
+  advance(): void {
+    if (this.pageIndex + 1 < this.pages.length) {
+      this.pageIndex += 1;
+      this.renderPage();
+    } else {
+      this.destroy();
+      this.onDone();
+    }
+  }
+
+  skip(): void {
+    this.destroy();
+    this.onSkip();
+  }
+
+  destroy(): void {
+    this.speakingAnimation.destroy();
+    this.container.destroy(true);
+  }
+
+  private renderPage(): void {
+    const page = this.pages[this.pageIndex];
+    this.pageTitle.setText(page.title);
+    this.body.setText(page.text);
+    this.pageIndicator.setText(`${this.pageIndex + 1} / ${this.pages.length}`);
+    this.nextLabel.setText(this.pageIndex + 1 < this.pages.length ? 'NEXT  [ENTER]' : 'GOT IT  [ENTER]');
+  }
+}

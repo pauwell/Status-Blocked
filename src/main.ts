@@ -10,14 +10,14 @@ const shell = document.querySelector<HTMLElement>('#game-shell');
 const game = new Phaser.Game({
   type: Phaser.AUTO,
   parent: 'game',
-  width: 768,
-  height: 432,
-  backgroundColor: '#22241f',
+  width: 1536,
+  height: 864,
+  backgroundColor: '#1e2827',
   pixelArt: false,
   antialias: true,
   roundPixels: true,
   render: { antialias: true, pixelArt: false, roundPixels: true },
-  scale: { mode: Phaser.Scale.NONE, width: 768, height: 432, fullscreenTarget: shell ?? undefined },
+  scale: { mode: Phaser.Scale.NONE, width: 1536, height: 864, fullscreenTarget: shell ?? undefined },
   physics: { default: 'arcade', arcade: { debug: false } },
   scene: [BootScene, PreloadScene, MainMenuScene, OfficeScene, OptionsScene],
 });
