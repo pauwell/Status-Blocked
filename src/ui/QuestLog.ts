@@ -1,11 +1,15 @@
 import type { GameplaySimulation, WorkItem } from '../systems/GameplaySimulation';
 import { nextStep } from '../systems/Guidance';
+import { audioManager } from '../systems/AudioManager';
 
 type QuestStep = { text: string; done: boolean; detail?: string };
 
 /** A journal derived from the campaign, so objectives survive saves and reflect real progress. */
 export class QuestLog {
+  // Keep the journal as HTML for accessible controls and scrolling over the pixel-art canvas.
   private readonly root = document.createElement('div');
+  private readonly controls = document.createElement('div');
+  private readonly boardButton = document.createElement('button');
   private readonly toggle = document.createElement('button');
   private readonly panel = document.createElement('section');
   private readonly content = document.createElement('div');
@@ -20,11 +24,22 @@ export class QuestLog {
     }
   };
 
-  constructor(private readonly game: GameplaySimulation, shell: HTMLElement, private readonly onOpenChange: (open: boolean) => void) {
+  constructor(
+    private readonly game: GameplaySimulation,
+    shell: HTMLElement,
+    private readonly onOpenChange: (open: boolean) => void,
+    onBoardOpen: () => void,
+  ) {
     this.root.className = 'quest-log';
-    this.toggle.className = 'quest-log__toggle';
+    this.controls.className = 'quest-log__controls';
+    this.boardButton.className = 'quest-log__control';
+    this.boardButton.type = 'button';
+    this.boardButton.textContent = 'B  BOARD';
+    this.boardButton.setAttribute('aria-label', 'Open Jirrational board');
+    this.boardButton.addEventListener('click', onBoardOpen);
+    this.toggle.className = 'quest-log__control quest-log__toggle';
     this.toggle.type = 'button';
-    this.toggle.innerHTML = '<span aria-hidden="true">📓</span>';
+    this.toggle.textContent = 'Q  QUESTS';
     this.toggle.title = 'Open quest log (Q)';
     this.toggle.setAttribute('aria-label', 'Open quest log');
     this.toggle.setAttribute('aria-expanded', 'false');
@@ -36,7 +51,11 @@ export class QuestLog {
     const header = document.createElement('header');
     header.className = 'quest-log__header';
     const heading = document.createElement('div');
-    heading.innerHTML = '<span>PROJECT JOURNAL</span><h2>Quest log</h2>';
+    const eyebrow = document.createElement('span');
+    eyebrow.textContent = 'PROJECT JOURNAL';
+    const title = document.createElement('h2');
+    title.textContent = 'Quest log';
+    heading.append(eyebrow, title);
     const close = document.createElement('button');
     close.type = 'button'; close.className = 'quest-log__close'; close.textContent = '×';
     close.setAttribute('aria-label', 'Close quest log');
@@ -44,9 +63,10 @@ export class QuestLog {
     header.append(heading, close);
     this.content.className = 'quest-log__content';
     this.panel.append(header, this.content);
-    this.root.append(this.toggle, this.panel);
+    this.controls.append(this.boardButton, this.toggle);
+    this.root.append(this.controls, this.panel);
     shell.append(this.root);
-    this.toggle.addEventListener('click', () => this.setOpen(this.panel.hidden));
+    this.toggle.addEventListener('click', () => this.setOpen(this.panel.hasAttribute('hidden')));
     this.root.addEventListener('pointerdown', (event) => event.stopPropagation());
     window.addEventListener('keydown', this.onKeyDown, true);
     this.interval = window.setInterval(() => { if (!this.panel.hidden) this.refresh(); }, 250);
@@ -65,6 +85,7 @@ export class QuestLog {
 
   setOpen(open: boolean): void {
     if (this.root.hidden || this.panel.hidden === !open) return;
+    audioManager.playSfx('pageTurn');
     this.panel.hidden = !open;
     this.toggle.setAttribute('aria-expanded', String(open));
     this.toggle.setAttribute('aria-label', open ? 'Close quest log' : 'Open quest log');
@@ -74,6 +95,7 @@ export class QuestLog {
   }
 
   private refresh(): void {
+    // Rebuild only while open; all checklist completion is derived from the shared simulation.
     const game = this.game;
     const item = (id: string): WorkItem | undefined => game.workItems.get(id);
     const done = (id: string): boolean => item(id)?.status === 'Done';

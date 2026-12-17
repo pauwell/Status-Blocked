@@ -37,20 +37,26 @@ save('sprites/ui_icons.png', 40, 8, ({ rect }) => {
   rect(35,1,2,4,dark); rect(34,5,4,1,dark); rect(35,6,2,1,dark);
 });
 
-// 16px tiles: carpet, worn carpet, wall, window, rug, meeting floor, warning floor, vent.
+// 16px tiles: two quiet oak planks, wall, window, rug, carpet runner, warning floor, vent.
 save('tilesets/office.png', 128, 16, ({rect}) => {
   for (let i=0;i<8;i++) {
-    const x=i*16; const base=[[137,151,119],[143,157,125],[174,167,139],[120,150,136],[95,128,112],[205,191,156],[166,112,91],[105,123,111]][i];
+    const x=i*16; const base=[[177,139,96],[170,133,92],[174,167,139],[120,150,136],[95,128,112],[86,111,91],[166,112,91],[105,123,111]][i];
     rect(x,0,16,16,base);
     if (i<2) {
-      // Woven carpet tiles: fine diagonal fibres with a quiet seam, not scattered pixels.
-      rect(x,0,16,1,[127,145,113]); rect(x,0,1,16,[127,145,113]);
-      for (let y=3;y<16;y+=6) for(let px=3;px<16;px+=8) { rect(x+px,y,3,1,[151,165,132]); rect(x+px+2,y+1,1,1,[132,149,118]); }
+      // Broad, quiet oak boards: offset joints and only two low-contrast plank seams.
+      const joint = i===0 ? 5 : 10;
+      const secondJoint = i===0 ? 11 : 4;
+      rect(x,0,16,1,[146,111,77]); rect(x,8,16,1,[147,112,78]);
+      rect(x+joint,1,1,7,[151,116,81]); rect(x+secondJoint,9,1,7,[151,116,81]);
+      rect(x+1,2,3,1,[185,149,105]); rect(x+8,10,4,1,[183,147,104]);
     }
     if (i===2) { rect(x,0,16,3,[83,91,74]); rect(x,3,16,9,[181,175,149]); rect(x,12,16,2,[113,114,92]); rect(x,14,16,2,[70,80,66]); rect(x+2,6,12,1,[202,195,166]); }
     if (i===3) { rect(x+1,1,14,13,[61,86,79]); rect(x+2,2,12,10,[168,194,175]); rect(x+7,2,2,10,[72,91,80]); rect(x+2,7,12,1,[72,91,80]); rect(x+3,3,3,1,[224,229,199]); rect(x,14,16,2,[83,91,74]); }
     if (i===4) { rect(x,0,16,2,[191,178,129]); rect(x,14,16,2,[191,178,129]); rect(x+2,2,12,12,[77,113,99]); rect(x+4,4,8,1,[127,154,124]); rect(x+4,11,8,1,[127,154,124]); }
-    if (i===5) { rect(x,0,16,1,[169,157,127]); rect(x,8,16,1,[169,157,127]); rect(x+7,0,1,8,[177,164,132]); rect(x+2,8,1,8,[177,164,132]); rect(x+2,3,4,1,[224,210,177]); rect(x+10,12,4,1,[224,210,177]); }
+    if (i===5) {
+      // A quiet moss-green runner, intentionally flatter than the oak floor and area rugs.
+      rect(x+3,4,2,1,[94,119,97]); rect(x+10,10,2,1,[94,119,97]);
+    }
     if (i===6) { rect(x+3,2,10,1,[188,71,55]); rect(x+2,6,12,1,[188,71,55]); rect(x+4,10,8,1,[188,71,55]); }
     if (i===7) { for(let k=2;k<15;k+=4) rect(x+k,4,1,8,[50,69,72]); }
   }

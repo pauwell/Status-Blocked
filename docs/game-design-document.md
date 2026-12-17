@@ -553,7 +553,7 @@ Status: Blocked uses a warm, compact, original pixel-art style.
 
 ### 6.2 Environment
 
-The office must feel slightly too orderly: worn carpet, warm desk lamps, plants, meeting tables, coffee steam, active monitors, and fine architectural borders. It is not a sterile SaaS illustration and not a gritty corporate building. Props are small, legible, and original.
+The office must feel slightly too orderly: simple warm-oak plank flooring, muted green carpet runners and area rugs, warm desk lamps, plants, meeting tables, coffee steam, active monitors, and restrained architectural borders. The floor is a quiet base layer, not a second visual focal point. It is not a sterile SaaS illustration and not a gritty corporate building. Props are small, legible, and original.
 
 Requirements:
 
@@ -581,7 +581,7 @@ Character portraits should match office sprite colors and facial silhouettes. Id
 The UI combines compact application chrome with warm notebook/office surfaces:
 
 - Jirrational: muted green shell, white cards, strong status labels.
-- Quest log: cream paper, green header, ruled checklist, side-panel layout.
+- Quest log: square-edged cream parchment, deep green header, gold trim, ruled checklist, and a compact Q-key journal toggle.
 - Puzzle panels: dark overlay, light dialogue sheet, clear eyebrow and actions.
 - Day report: metric summary, unresolved items, and ending headline.
 - Pause: a calm translucent system panel rather than a loud red menu.
@@ -660,20 +660,48 @@ Approved humor themes:
 
 ---
 
-## 8. Audio direction
+## 8. Sound design
 
-No audio is currently implemented. Future audio must support the calm-puzzle atmosphere and must not add time pressure.
+Audio should make the office feel lived-in, not turn it into an arcade. Keep every cue short, soft-edged, and lower in priority than dialogue. The soundtrack and effects are synthesized locally with Web Audio; there are no streamed tracks, downloaded audio files, or third-party music dependencies.
 
-Recommended future direction:
+### 8.1 Music — “The Lobby Loop”
 
-- Warm, low-key office/chiptune ambience.
-- Soft menu confirmation and blocker warning tones.
-- Subtle typing or screen activity in the office.
-- Distinct but restrained sounds for board, dialogue, hour advance, and day report.
-- User-controllable master, music, and effects volumes.
-- Browser autoplay-safe initialization after the title screen.
+The music is elevator music remembered imperfectly: familiar enough to be polite, softened and slightly abstract so it feels like it is leaking from the office ceiling rather than performing for the player.
 
-Do not use loud alert effects, continuous red-warning loops, or audio cues that replace important visual information.
+- **Tempo:** slow 66 BPM, with a steady four-beat pulse and no urgency ramps.
+- **Form:** a repeating 16-beat, four-voicing phrase; the chords change every four beats.
+- **Sound:** warm sine/triangle electric-piano-like tones, rounded bass notes, and a sparse high melody that leaves space between phrases.
+- **Treatment:** a low-pass filter and short, soft room reverb blur the edges. The result should feel calm, gently off-center, and a little mundane—not bright chiptune, comedy music, or dramatic jazz.
+- **Behavior:** one continuous loop across menu, office, and options. It does not react to deadlines, blockers, or success; the player should never feel rushed by music.
+- **Implementation:** `AudioManager` schedules the loop after creating the Web Audio context. If autoplay policy suspends that context, the beat clock waits instead of stacking notes; playback resumes on an allowed user gesture.
+
+### 8.2 Sound effects
+
+Effects use the same local synthesizer and mix bus. Noise is filtered and brief; tones favor sine/triangle waves over harsh square-wave alerts.
+
+| Cue (`SfxCue`) | Player-facing sound | Trigger |
+|---|---|---|
+| `uiClick` | Quiet wooden/plastic tick | Ordinary choice, board navigation, or unmuting |
+| `panelOpen` | Soft paper swish with two rising notes | Opening a neutral information panel or the board |
+| `panelClose` | Short downward note and muted swish | Closing a panel or skipping a dialogue |
+| `confirm` | Small, warm three-note chord | Confirmed menu/dialogue action or a positively completed result |
+| `blocked` | Low paired notes with a soft thud | A rejected, unsafe, or blocked result |
+| `footstep` | Muted heel-and-floor tap | Walking, paced to avoid rapid machine-gun steps |
+| `terminal` | Two restrained glassy beeps | Interacting with a desk, terminal, or office station |
+| `clock` | Gentle two-note chime | Advancing the workday by one hour |
+| `dayReport` | Slow resolving chord | Opening a day report or morning triage summary |
+| `pageTurn` | Filtered paper rustle | Turning tutorial pages or opening/closing the quest journal |
+
+Generic panel feedback uses `panelOpen`; result panels use the appropriate `confirm` or `blocked` cue. Sound must never be the only indication of task success, failure, time advancement, or available interaction.
+
+### 8.3 Mix, controls, and browser behavior
+
+- Music and effects have separate gain buses feeding one master gain; the music bus also feeds a quiet generated room-reverb return.
+- The master defaults to a restrained level. Do not normalize individual cues until they overpower dialogue or one another.
+- Display / Options exposes separate Music and Sound Effects sliders plus a master mute; all three preferences persist locally. The default lobby music is slightly above the initial mix while effects remain individually adjustable.
+- Scene setup may create and schedule the audio graph before playback is permitted. Browsers can keep it suspended; resume attempts happen on player interaction.
+- Avoid looping alert sounds, abrupt stingers, harsh distortion, or sound-based hints that inaccessible players cannot receive visually.
+- Keep the controls understandable at a glance and avoid abrupt level jumps when the player drags a slider.
 
 ---
 
@@ -686,6 +714,7 @@ Required support:
 - keyboard and mouse for all primary actions;
 - visible focus and hover feedback;
 - Escape to close or back out;
+- click the shaded area outside a primary dialog to dismiss it;
 - no action that requires precise character movement alone;
 - station click targets for all major office destinations;
 - clear proximity text before interaction;
@@ -723,7 +752,7 @@ Before post-vertical-slice release:
 - `src/scenes/PreloadScene.ts`: asset loading.
 - `src/scenes/MainMenuScene.ts`: title and continue flow.
 - `src/scenes/OfficeScene.ts`: exploration, stations, tutorial, panels and HUD.
-- `src/scenes/OptionsScene.ts`: display and fullscreen controls.
+- `src/scenes/OptionsScene.ts`: display, fullscreen, master mute, and independent music/effects volume controls.
 - `src/systems/GameplaySimulation.ts`: presentation-independent campaign rules.
 - `src/systems/CampaignState.ts`: shared campaign instance export.
 - `src/systems/Guidance.ts`: live next-action guidance.
@@ -863,3 +892,7 @@ Every AI or human update must:
 | Version | Date | Change |
 |---|---|---|
 | 1.0 | 2026-12-17 | Initial canonical GDD written from the implemented vertical slice, including tasks, systems, art, humor, UI sketches, accessibility, architecture, ending rules, and change control. |
+| 1.1 | 2026-12-17 | Added the procedural abstract elevator-style soundtrack, restrained interaction effects, persistent mute control, and outside-click close behavior for primary dialogs. |
+| 1.2 | 2026-12-17 | Restyled the quest log to match the game’s parchment, green-and-gold interface; corrected audio initialization/effect status notes and documented dialog backdrop dismissal. |
+| 1.3 | 2026-12-17 | Replaced the initial sound pass with a named cue API, a slower arranged and reverberant lobby loop, complete interface/world feedback coverage, and a quieter oak-floor/carpet tileset; rewrote the audio and floor art direction. |
+| 1.4 | 2026-12-17 | Added persistent separate music/effects volume controls, slightly raised default music level, and improved options, tutorial, modal and title-screen spacing. |

@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { PortraitAnimation } from './PortraitAnimation';
+import { audioManager } from '../systems/AudioManager';
 
 export interface TutorialPage {
   title: string;
@@ -23,10 +24,15 @@ export class TutorialDialogue {
     private readonly onDone: () => void,
     private readonly onSkip: () => void,
   ) {
+    scene.input.setDefaultCursor('default');
     this.container = scene.add.container(0, 0).setDepth(3000);
-    const shade = scene.add.rectangle(192, 108, 384, 216, 0x182122, 0.38).setInteractive();
+    const shade = scene.add.rectangle(192, 108, 384, 216, 0x182122, 0.38).setInteractive({ useHandCursor: true });
     const shadow = scene.add.rectangle(157, 170, 294, 80, 0x182122, 0.45).setOrigin(0.5);
     const panel = scene.add.rectangle(154, 166, 292, 80, 0xf5f0e2).setStrokeStyle(2, 0x38483f);
+    shade.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+      const bounds = panel.getBounds();
+      if (pointer.worldX < bounds.left || pointer.worldX > bounds.right || pointer.worldY < bounds.top || pointer.worldY > bounds.bottom) this.skip();
+    });
     const accent = scene.add.rectangle(11, 166, 5, 76, 0xc57949);
     const rule = scene.add.rectangle(153, 183, 270, 1, 0xc5c7ae);
     const name = scene.add.text(23, 130, 'BROVO  /  OFFICE COORDINATOR', {
@@ -36,8 +42,8 @@ export class TutorialDialogue {
       fontFamily: 'Segoe UI, Arial, sans-serif', fontSize: '11px', fontStyle: 'bold', color: '#26372e', resolution: 4,
     });
     this.body = scene.add.text(23, 159, '', {
-      fontFamily: 'Segoe UI, Arial, sans-serif', fontSize: '8px', color: '#34433a', lineSpacing: 1,
-      wordWrap: { width: 246 }, resolution: 4,
+      fontFamily: 'Segoe UI, Arial, sans-serif', fontSize: '8px', color: '#34433a', lineSpacing: 2,
+      wordWrap: { width: 260 }, resolution: 4,
     });
     this.pageIndicator = scene.add.text(24, 190, '', {
       fontFamily: 'Segoe UI, Arial, sans-serif', fontSize: '7px', color: '#67766a', resolution: 4,
@@ -50,8 +56,12 @@ export class TutorialDialogue {
     this.nextLabel = scene.add.text(226, 194, '', {
       fontFamily: 'Segoe UI, Arial, sans-serif', fontSize: '7px', fontStyle: 'bold', color: '#fffaf0', resolution: 4,
     }).setOrigin(0.5);
+    const close = scene.add.text(288, 130, '×', {
+      fontFamily: 'Arial, sans-serif', fontSize: '12px', fontStyle: 'bold', color: '#8a4d32', resolution: 4,
+    }).setOrigin(0.5).setInteractive({ useHandCursor: true });
     skip.on('pointerdown', () => this.skip());
     next.on('pointerdown', () => this.advance());
+    close.on('pointerdown', () => this.skip());
     skip.on('pointerover', () => skip.setFillStyle(0xd6d0bf));
     skip.on('pointerout', () => skip.setFillStyle(0xe7e1d1));
     next.on('pointerover', () => next.setFillStyle(0x507764));
@@ -59,21 +69,24 @@ export class TutorialDialogue {
     // Position from the bottom-right edge, so Brovo appears to lean into the screen.
     this.portrait = scene.add.sprite(384, 216, 'tutorial-guide', 0).setOrigin(1, 1).setScale(1.35);
     this.speakingAnimation = new PortraitAnimation(scene, this.portrait);
-    this.container.add([shade, shadow, panel, accent, rule, name, this.pageTitle, this.body, this.pageIndicator, skip, skipLabel, next, this.nextLabel, this.portrait]);
+    this.container.add([shade, shadow, panel, accent, rule, name, this.pageTitle, this.body, this.pageIndicator, skip, skipLabel, next, this.nextLabel, close, this.portrait]);
     this.renderPage();
   }
 
   advance(): void {
     if (this.pageIndex + 1 < this.pages.length) {
+      audioManager.playSfx('pageTurn');
       this.pageIndex += 1;
       this.renderPage();
     } else {
+      audioManager.playSfx('confirm');
       this.destroy();
       this.onDone();
     }
   }
 
   skip(): void {
+    audioManager.playSfx('panelClose');
     this.destroy();
     this.onSkip();
   }

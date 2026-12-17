@@ -8,6 +8,7 @@ import { QuestLog } from '../ui/QuestLog';
 import { JirrationalBoard } from '../ui/JirrationalBoard';
 import { nextStep, type GuidanceTarget } from '../systems/Guidance';
 import type { WorkItem } from '../systems/GameplaySimulation';
+import { audioManager } from '../systems/AudioManager';
 
 type Choice = { label: string; action: () => void; tone?: 'good' | 'bad' | 'plain' };
 type Station = { x: number; y: number; label: string; action: () => void };
@@ -23,7 +24,6 @@ export class OfficeScene extends Phaser.Scene {
   private stations: Station[] = [];
   private panelItems: Phaser.GameObjects.GameObject[] = [];
   private panelKeyHandler?: (event: KeyboardEvent) => void;
-  private hint?: Phaser.GameObjects.Text;
   private deliveryBar?: Phaser.GameObjects.Rectangle;
   private moraleBar?: Phaser.GameObjects.Rectangle;
   private clockLabel?: Phaser.GameObjects.Text;
@@ -43,12 +43,14 @@ export class OfficeScene extends Phaser.Scene {
   private objectiveMarker?: Phaser.GameObjects.Image;
   private objectiveLabel?: Phaser.GameObjects.Text;
   private resumeCampaign = false;
+  private footstepElapsed = 0;
 
   constructor() { super('OfficeScene'); }
 
   init(data: { resume?: boolean }): void { this.resumeCampaign = data.resume ?? false; }
 
   create(): void {
+    audioManager.start();
     const restored = this.resumeCampaign && SaveSystem.load(campaign);
     if (!restored) campaign.reset();
     const tutorial = restored ? SaveSystem.loadTutorial() : null;
@@ -101,24 +103,25 @@ export class OfficeScene extends Phaser.Scene {
     if (shell) this.questLog = new QuestLog(campaign, shell, (open) => {
       this.modalOpen = open;
       if (open) this.player.setVelocity(0);
-      this.hint?.setVisible(!open);
-    });
+    }, () => this.openBoard());
     this.input.keyboard?.on('keydown', (event: KeyboardEvent) => {
       if (this.tutorialDialogue || this.workerDialogue) return;
-      if (!this.modalOpen && (event.key.toLowerCase() === 'e' || event.code === 'Space')) this.nearby?.action();
+      if (!this.modalOpen && (event.key.toLowerCase() === 'e' || event.code === 'Space') && this.nearby) {
+        audioManager.playSfx('terminal');
+        this.nearby.action();
+      }
       if (event.key.toLowerCase() === 'b' && !this.modalOpen) this.openBoard();
       if (event.key.toLowerCase() === 'q' && !this.modalOpen) this.questLog?.setOpen(true);
       if (event.key.toLowerCase() === 't' && !this.modalOpen) this.showTutorialStep(true);
       if (event.key === 'Escape') { if (this.modalOpen) this.closePanel(); else this.openPause(); }
     });
-    this.updateHint();
     this.refreshHud();
     if (!restored && campaign.day === 1 && campaign.tick === 0) this.openTutorialIntro();
     else if (restored && (campaign.phase === 'End of Day' || campaign.minutesRemaining === 0)) this.endDay();
   }
 
-  update(): void {
-    if (!this.player || this.modalOpen) { this.player?.setVelocity(0); return; }
+  update(_time: number, delta: number): void {
+    if (!this.player || this.modalOpen) { this.player?.setVelocity(0); this.footstepElapsed = 0; return; }
     const left = this.cursors.left.isDown || this.keys.A.isDown;
     const right = this.cursors.right.isDown || this.keys.D.isDown;
     const up = this.cursors.up.isDown || this.keys.W.isDown;
@@ -126,8 +129,17 @@ export class OfficeScene extends Phaser.Scene {
     const speed = 75;
     this.player.setVelocity((Number(right) - Number(left)) * speed, (Number(down) - Number(up)) * speed);
     this.player.setDepth(this.feetDepth(this.player.y, this.player.displayHeight));
-    if (this.player.body?.velocity.length()) this.player.play('walk', true);
-    else { this.player.anims.stop(); this.player.setFrame(0); }
+    if (this.player.body?.velocity.length()) {
+      this.player.play('walk', true);
+      this.footstepElapsed += delta;
+      if (this.footstepElapsed >= 430) {
+        audioManager.playSfx('footstep');
+        this.footstepElapsed %= 430;
+      }
+    } else {
+      this.player.anims.stop(); this.player.setFrame(0);
+      this.footstepElapsed = 0;
+    }
     if (this.player.body?.velocity.x) this.player.setFlipX(this.player.body.velocity.x < 0);
     this.refreshHud();
     this.nearby = this.stations.reduce<Station | undefined>((closest, station) => {
@@ -135,30 +147,23 @@ export class OfficeScene extends Phaser.Scene {
       return distance < 27 && (!closest || distance < Phaser.Math.Distance.Between(this.player.x, this.player.y, closest.x, closest.y)) ? station : closest;
     }, undefined);
     this.updateWayfinding();
-    this.updateHint();
   }
 
   private drawRoom(): void {
     for (let y = 0; y < 14; y++) for (let x = 0; x < 24; x++) {
-      const frame = (x >= 8 && x <= 11) || (y >= 7 && y <= 9 && x >= 8 && x <= 21) ? 5 : (x + y) % 2 === 0 ? 0 : 1;
-      this.add.image(x * 16 + 8, y * 16 + 8, 'floor', frame).setDepth(-100);
+      const perimeter = y === 0 || y === 13 || x === 0 || x === 23;
+      const verticalWall = x === 0 || x === 23;
+      const verticalWindow = (y === 3 || y === 8) && verticalWall;
+      const window = verticalWindow;
+      const frame = window ? 3 : perimeter ? 2 : (x >= 8 && x <= 11) || (y >= 7 && y <= 9 && x >= 8 && x <= 21) ? 5 : (x + y) % 2 === 0 ? 0 : 1;
+      const verticalSegment = verticalWall && y > 0 && y < 13;
+      this.add.image(x * 16 + 8, y * 16 + 8, 'floor', frame).setAngle(verticalSegment ? 90 : 0).setDepth(-100);
     }
     // The light oak spine and cross-aisle are entirely walkable; furniture stays outside them.
     this.add.rectangle(160, 116, 64, 170, 0xe9d5a9, 0.24).setDepth(-96);
     this.add.rectangle(252, 128, 180, 34, 0xe9d5a9, 0.24).setDepth(-96);
     for (let y = 43; y < 194; y += 14) this.add.rectangle(160, y, 2, 5, 0xf9eed1, 0.45).setDepth(-95);
-    for (let x = 190; x < 330; x += 16) this.add.rectangle(x, 128, 6, 1, 0xf9eed1, 0.4).setDepth(-95);
-
-    // Solid architectural edges match the physics boundaries; no hidden partition walls.
-    this.add.rectangle(192, 23, 352, 14, 0x3e6154).setDepth(-85);
-    this.add.rectangle(192, 30, 352, 2, 0xe4c28b).setDepth(-84);
-    for (const x of [8, 376]) {
-      this.add.rectangle(x, 108, 16, 216, 0x405e51).setDepth(-85);
-      this.add.rectangle(x === 8 ? 15 : 369, 108, 2, 216, 0xd4b885).setDepth(-84);
-      for (let y = 38; y < 198; y += 24) this.add.rectangle(x, y, 12, 1, 0x769083).setDepth(-83);
-    }
-    this.add.rectangle(192, 207, 352, 6, 0x405e51).setDepth(-85);
-    this.add.rectangle(192, 203, 352, 2, 0xd4b885).setDepth(-84);
+    for (let x = 190, y = 128; x < 330; x += 16) this.add.rectangle(x, y, 6, 1, 0xf9eed1, 0.4).setDepth(-95);
 
     // Area rugs and subtle inset details distinguish collaboration and lounge zones.
     this.add.rectangle(43, 123, 46, 37, 0x527d6c).setStrokeStyle(1, 0xd8be88).setDepth(-92);
@@ -172,11 +177,7 @@ export class OfficeScene extends Phaser.Scene {
     this.addText(331, 44, 'THE STUDIO', { fontSize: '6px', color: '#f5e4bd', fontStyle: 'bold' }).setOrigin(0.5).setDepth(-79);
     this.addText(42, 145, 'MEET', { fontSize: '5px', color: '#e5e9cf', fontStyle: 'bold' }).setOrigin(0.5).setDepth(-79);
     this.addText(342, 192, 'RECHARGE', { fontSize: '5px', color: '#ecedcf', fontStyle: 'bold' }).setOrigin(0.5).setDepth(-79);
-    // Framed glass windows and warm pendant strips along the back wall.
-    for (const x of [38, 58, 78, 98, 118]) {
-      this.add.rectangle(x, 25, 18, 8, 0x9fc6b2).setStrokeStyle(1, 0x294e46).setDepth(-82);
-      this.add.rectangle(x - 5, 23, 5, 1, 0xe4edce, 0.8).setDepth(-81);
-    }
+    // Warm pendant strips sit just inside the windowed back wall.
     for (const x of [140, 205, 264, 323]) {
       this.add.rectangle(x, 33, 18, 2, 0xf8e2a4).setDepth(-80);
       this.add.rectangle(x, 35, 12, 1, 0xffe6a3, 0.4).setDepth(-80);
@@ -289,23 +290,16 @@ export class OfficeScene extends Phaser.Scene {
   }
 
   private createHud(): void {
-    this.add.rectangle(192, 10, 384, 20, 0x173a32, 0.99).setDepth(HUD_DEPTH);
-    this.addText(7, 4, 'STATUS: BLOCKED', { fontFamily: 'Arial, sans-serif', fontSize: '9px', color: '#fff5db', fontStyle: 'bold' }).setDepth(HUD_DEPTH + 1);
-    this.dayLabel = this.addText(100, 4, 'DAY 1 / 5', { fontFamily: 'Arial, sans-serif', fontSize: '8px', color: '#ffd45c' }).setDepth(HUD_DEPTH + 1);
-    this.addText(154, 4, 'DELIVERY', { fontFamily: 'Arial, sans-serif', fontSize: '5px', color: '#d8e6bd' }).setDepth(HUD_DEPTH + 1);
-    this.add.rectangle(210, 9, 44, 5, 0x54775a).setDepth(HUD_DEPTH + 1);
+    const labelStyle = { color: '#26372e', stroke: '#f0dfb8', strokeThickness: 2, fontStyle: 'bold' };
+    this.addText(7, 4, 'STATUS: BLOCKED', { ...labelStyle, fontFamily: 'Arial, sans-serif', fontSize: '9px' }).setDepth(HUD_DEPTH + 1);
+    this.dayLabel = this.addText(100, 4, 'DAY 1 / 5', { ...labelStyle, fontFamily: 'Arial, sans-serif', fontSize: '8px' }).setDepth(HUD_DEPTH + 1);
+    this.addText(154, 4, 'DELIVERY', { ...labelStyle, fontFamily: 'Arial, sans-serif', fontSize: '6px' }).setDepth(HUD_DEPTH + 1);
+    this.add.rectangle(210, 9, 44, 5, 0x20342d).setStrokeStyle(1, 0x94a28a).setDepth(HUD_DEPTH + 1);
     this.deliveryBar = this.add.rectangle(210, 9, 2, 3, 0xf07855).setOrigin(0, 0.5).setDepth(HUD_DEPTH + 2);
-    this.addText(263, 4, 'MORALE', { fontFamily: 'Arial, sans-serif', fontSize: '5px', color: '#d8e6bd' }).setDepth(HUD_DEPTH + 1);
-    this.add.rectangle(316, 9, 32, 5, 0x54775a).setDepth(HUD_DEPTH + 1);
+    this.addText(263, 4, 'MORALE', { ...labelStyle, fontFamily: 'Arial, sans-serif', fontSize: '6px' }).setDepth(HUD_DEPTH + 1);
+    this.add.rectangle(316, 9, 32, 5, 0x20342d).setStrokeStyle(1, 0x94a28a).setDepth(HUD_DEPTH + 1);
     this.moraleBar = this.add.rectangle(316, 9, 25, 3, 0xf5bd43).setOrigin(0, 0.5).setDepth(HUD_DEPTH + 2);
-    this.clockLabel = this.addText(376, 4, '9:00', { fontFamily: 'Arial, sans-serif', fontSize: '8px', color: '#ffd45c' }).setOrigin(1, 0).setDepth(HUD_DEPTH + 1);
-    this.add.rectangle(192, 207, 384, 18, 0x173a32, 0.99).setDepth(HUD_DEPTH);
-    const boardButton = this.add.rectangle(46, 207, 49, 14, 0xd2a15f).setInteractive({ useHandCursor: true }).setDepth(HUD_DEPTH + 1);
-    const boardLabel = this.addText(46, 207, 'B  BOARD', { fontSize: '7px', color: '#25382e', fontStyle: 'bold' }).setOrigin(0.5).setDepth(HUD_DEPTH + 2);
-    boardButton.on('pointerdown', () => { if (!this.modalOpen) this.openBoard(); });
-    boardButton.on('pointerover', () => boardButton.setFillStyle(0xe8c08a)); boardButton.on('pointerout', () => boardButton.setFillStyle(0xd2a15f));
-    boardLabel.setInteractive({ useHandCursor: true }).on('pointerdown', () => { if (!this.modalOpen) this.openBoard(); });
-    this.hint = this.addText(222, 204, '', { fontSize: '7px', color: '#f5e4ba', fontStyle: 'bold' }).setOrigin(0.5, 0).setDepth(HUD_DEPTH + 1);
+    this.clockLabel = this.addText(376, 4, '9:00', { ...labelStyle, fontFamily: 'Arial, sans-serif', fontSize: '8px' }).setOrigin(1, 0).setDepth(HUD_DEPTH + 1);
   }
 
   private createWayfinding(): void {
@@ -349,22 +343,11 @@ export class OfficeScene extends Phaser.Scene {
       const zone = this.add.zone(station.x, station.y, 30, 28).setInteractive({ useHandCursor: true }).setDepth(8);
       zone.on('pointerover', () => { if (!this.modalOpen) outline.setVisible(true); });
       zone.on('pointerout', () => outline.setVisible(false));
-      zone.on('pointerdown', () => { outline.setVisible(false); if (!this.modalOpen) station.action(); });
+      zone.on('pointerdown', () => {
+        outline.setVisible(false);
+        if (!this.modalOpen) { audioManager.playSfx('terminal'); station.action(); }
+      });
     }
-  }
-
-  private updateHint(): void {
-    if (!this.hint) return;
-    const prompts: Record<number, string> = {
-      1: 'TUTORIAL 1/5 · Walk to Mina’s desk; use WASD/arrows, then E or click.',
-      2: 'TUTORIAL 2/5 · Mina is blocked on unclear requirements. Find the current guide.',
-      3: 'TUTORIAL 3/5 · Fix Jirrational permission and remove the unused required field.',
-      4: 'TUTORIAL 4/5 · Assign Jules the form task; inspect estimate and dependencies.',
-      5: 'TUTORIAL 5/5 · Verify RovoLution’s answer against its cited source.',
-    };
-    if (this.nearby) { this.hint.setText(`E / SPACE  ${this.nearby.label.toUpperCase()}   ·   T HELP`); return; }
-    if (prompts[this.tutorialStep]) { this.hint.setText(prompts[this.tutorialStep]); return; }
-    this.hint.setText('WASD MOVE  ·  E INTERACT  ·  Q QUESTS  ·  ESC PAUSE');
   }
 
   private openTutorialIntro(): void {
@@ -412,7 +395,6 @@ export class OfficeScene extends Phaser.Scene {
     if (this.tutorialKeyHandler) window.removeEventListener('keydown', this.tutorialKeyHandler, true);
     this.modalOpen = true;
     this.player.setVelocity(0);
-    this.hint?.setVisible(false);
     const finish = (skip: boolean) => {
       this.tutorialDialogue = undefined;
       if (this.tutorialKeyHandler) window.removeEventListener('keydown', this.tutorialKeyHandler, true);
@@ -420,8 +402,6 @@ export class OfficeScene extends Phaser.Scene {
       if (skip) { this.tutorialStep = 6; this.lastTutorialStep = 6; } else onDone();
       this.modalOpen = false;
       this.questLog?.setVisible(true);
-      this.hint?.setVisible(true);
-      this.updateHint();
       SaveSystem.save(campaign);
       SaveSystem.saveTutorial(this.tutorialStep, this.lastTutorialStep);
     };
@@ -448,15 +428,25 @@ export class OfficeScene extends Phaser.Scene {
   }
 
   private openPanel(title: string, body: string, choices: Choice[], eyebrow = 'ATLazian / INTERNAL SYSTEM'): void {
-    this.clearPanel(); this.modalOpen = true; this.player.setVelocity(0); this.hint?.setVisible(false);
+    this.input.setDefaultCursor('default');
+    const outcome = title.toUpperCase();
+    const failed = /BLOCKED|NOT READY|NOT APPLIED|UNAVAILABLE|NOT CHANGED|NOT VERIFIED|UNSAFE|FAILED|REJECTED/.test(outcome);
+    const completed = /ACCEPTED|VERIFIED|LINKED|GRANTED|ENABLED|MAPPED|STARTED|ASSIGNED|CREATED|RECORDED/.test(outcome);
+    const report = /END-OF-DAY EVALUATION|MORNING TRIAGE/.test(outcome);
+    audioManager.playSfx(report ? 'dayReport' : failed ? 'blocked' : completed ? 'confirm' : 'panelOpen');
+    this.clearPanel(); this.modalOpen = true; this.player.setVelocity(0);
     this.questLog?.setVisible(false);
     const jira = /JIRRATIONAL|WORKFLOW|TRANSITION|PERMISSION|FIELD REMOVED|COLUMN MAPPED|BOARD SETTINGS|SHARED WORKFLOW|ONE-OFF WORKAROUND/i.test(`${title} ${eyebrow}`);
-    const veil = this.add.rectangle(192, 108, 384, 216, 0x192521, 0.94).setInteractive().setDepth(MODAL_DEPTH);
+    const veil = this.add.rectangle(192, 108, 384, 216, 0x192521, 0.94).setInteractive({ useHandCursor: true }).setDepth(MODAL_DEPTH);
     const bg = this.add.rectangle(192, 108, 362, 176, jira ? 0xf2f3ef : 0xf3efe1, 1).setStrokeStyle(1, jira ? 0x94a99c : 0x879485).setDepth(MODAL_DEPTH + 1);
+    veil.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+      const bounds = bg.getBounds();
+      if (pointer.worldX < bounds.left || pointer.worldX > bounds.right || pointer.worldY < bounds.top || pointer.worldY > bounds.bottom) this.closePanel();
+    });
     const head = this.add.rectangle(192, 39, 360, 36, jira ? 0x284f48 : 0x34493e).setDepth(MODAL_DEPTH + 2);
     const tag = this.addText(22, 23, eyebrow.toUpperCase(), { fontSize: '8px', color: '#e5c08b', letterSpacing: 1 }).setDepth(MODAL_DEPTH + 3);
     const titleText = this.addText(22, 37, title, { fontSize: '13px', color: '#fffaf0', fontStyle: 'bold' }).setDepth(MODAL_DEPTH + 3);
-    const bodyText = this.addText(22, 62, body, { fontSize: '8px', color: '#33443a', lineSpacing: 2, maxLines: 6, fixedWidth: 320, fixedHeight: 54, wordWrap: { width: 320 } }).setDepth(MODAL_DEPTH + 3);
+    const bodyText = this.addText(22, 62, body, { fontSize: '7px', color: '#33443a', lineSpacing: 0, maxLines: 8, fixedWidth: 330, fixedHeight: 62, wordWrap: { width: 330 } }).setDepth(MODAL_DEPTH + 3);
     const maxRows = 5;
     const buttonTop = 128;
     const safeSpacing = 14;
@@ -467,11 +457,12 @@ export class OfficeScene extends Phaser.Scene {
       const color = choice.tone === 'good' ? (jira ? 0x396b58 : 0x466653) : choice.tone === 'bad' ? 0x9a5c4a : (jira ? 0xdfe7de : 0xdedbc9);
       const labelColor = choice.tone === 'good' || choice.tone === 'bad' ? '#fffaf0' : '#293c31';
       const rect = this.add.rectangle(192, y, 324, 12, color).setStrokeStyle(1, 0xb9c0ab).setInteractive({ useHandCursor: true }).setDepth(MODAL_DEPTH + 2);
-      const label = this.addText(36, y - 5, `${index + 1}. ${choice.label}`, { fontFamily: 'Arial, sans-serif', fontSize: '8px', color: labelColor, fontStyle: 'bold', fixedWidth: 306 }).setDepth(MODAL_DEPTH + 3);
+      const visibleLabel = choice.label.length > 88 ? `${choice.label.slice(0, 85).trimEnd()}…` : choice.label;
+      const label = this.addText(36, y - 5, `${index + 1}. ${visibleLabel}`, { fontFamily: 'Arial, sans-serif', fontSize: choice.label.length > 58 ? '7px' : '8px', color: labelColor, fontStyle: 'bold', fixedWidth: 306 }).setDepth(MODAL_DEPTH + 3);
       buttons.push(rect);
       rect.on('pointerover', () => { selected = index; buttons.forEach((button, i) => button.setStrokeStyle(i === selected ? 2 : 1, i === selected ? 0xc38550 : 0xb9c0ab)); rect.setFillStyle(choice.tone === 'good' ? 0x5b8067 : choice.tone === 'bad' ? 0xb4715b : 0xcacdb8); });
       rect.on('pointerout', () => rect.setFillStyle(color));
-      rect.on('pointerdown', () => choice.action()); label.setInteractive().on('pointerdown', () => choice.action());
+      rect.on('pointerdown', () => { audioManager.playSfx('uiClick'); choice.action(); }); label.setInteractive({ useHandCursor: true }).on('pointerdown', () => { audioManager.playSfx('uiClick'); choice.action(); });
       this.panelItems.push(rect, label);
     });
     const close = this.addText(351, 23, '×', { fontFamily: 'Arial, sans-serif', fontSize: '13px', color: '#ef9a80', fontStyle: 'bold' }).setOrigin(0.5).setInteractive({ useHandCursor: true }).setDepth(MODAL_DEPTH + 3);
@@ -504,7 +495,8 @@ export class OfficeScene extends Phaser.Scene {
     this.panelItems.forEach((item) => item.destroy()); this.panelItems = [];
   }
   private closePanel(): void {
-    this.clearPanel(); this.modalOpen = false; this.hint?.setVisible(true); this.updateHint();
+    audioManager.playSfx('panelClose');
+    this.clearPanel(); this.modalOpen = false;
     this.questLog?.setVisible(true);
     this.showTutorialStep();
   }
@@ -516,7 +508,6 @@ export class OfficeScene extends Phaser.Scene {
     if (this.workerKeyHandler) window.removeEventListener('keydown', this.workerKeyHandler, true);
     this.modalOpen = true;
     this.player.setVelocity(0);
-    this.hint?.setVisible(false);
     const roles: Record<EmployeeId, string> = { mina: 'Backend', jules: 'Frontend', ash: 'QA / DevOps' };
     const release = () => {
       if (this.workerKeyHandler) window.removeEventListener('keydown', this.workerKeyHandler, true);
@@ -623,7 +614,6 @@ export class OfficeScene extends Phaser.Scene {
     this.dismissBoard();
     this.modalOpen = true;
     this.player.setVelocity(0);
-    this.hint?.setVisible(false);
     this.board = new JirrationalBoard(this, campaign, {
       close: () => { this.dismissBoard(); this.closePanel(); },
       workflow: () => { this.dismissBoard(); this.openWorkflow(); },
@@ -773,6 +763,7 @@ export class OfficeScene extends Phaser.Scene {
       } },
     ];
     if (!campaign.automationEnabled) choices.push({ label: `${campaign.automationGuard ? 'Enable tested rule' : 'Enable anyway (risky)'} (15 min)`, tone: campaign.automationGuard ? 'good' : 'bad', action: () => {
+
       const result = campaign.enableConfirmationAutomation();
       this.openPanel(result.ok ? campaign.automationSafe ? 'SAFE RULE ENABLED' : 'UNSAFE RULE ENABLED / LOOP MONITORING ON' : 'ENABLE BLOCKED', result.ok ? campaign.automationSafe ? 'The tested guard makes the retrigger a no-action. The daily budget and audit log remain active.' : 'The failed dry-run predicted a loop. Live repetition will be stopped and logged, but budget and process debt are at risk.' : result.reason ?? 'No change.', [{ label: 'Back to builder', action: () => this.openAutomation() }, { label: 'Close', action: () => this.closePanel() }]);
     } });
@@ -814,6 +805,7 @@ export class OfficeScene extends Phaser.Scene {
     this.openPanel('PAUSED / A MOMENT OF CALM', `Day ${campaign.day} · ${campaign.clockLabel} · ${Math.floor(campaign.minutesRemaining / 60)}h ${campaign.minutesRemaining % 60}m left today.\nTime advances while you make changes. The team works and service clocks run each hour.`, [
       { label: 'Resume work', tone: 'good', action: () => this.closePanel() },
       { label: 'Advance time to the next hour', action: () => {
+        audioManager.playSfx('clock');
         const report = campaign.advanceWorkTick();
         const progress = report.progress.map((entry) => `${entry.developerId} · ${entry.itemId} ${entry.amount.toFixed(2)}h of estimated work completed${entry.completed ? ' · Review' : ''}`).join('\n');
         const events = report.events.map((event) => event.message).slice(0, 3).join('\n');

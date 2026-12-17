@@ -5,35 +5,162 @@ body { background: radial-gradient(ellipse at 50% 42%, #49594a 0%, #26332c 65%, 
 #app { display: grid; place-items: center; padding: 18px; }
 #game-shell { position: relative; container-type: size; width: min(768px, calc(100vw - 36px), calc((100vh - 36px) * 16 / 9)); aspect-ratio: 16 / 9; outline: 3px solid #82907b; background: #26332c; box-shadow: 0 20px 70px #10181299, 0 0 0 6px #354438; }
 #game { width: 100%; height: 100%; display: grid; place-items: center; }
-#game canvas { display: block; width: 100% !important; height: 100% !important; image-rendering: auto; }
+#game canvas { display: block; width: 100% !important; height: 100% !important; image-rendering: auto; cursor: default; }
 #hint { position: fixed; bottom: 12px; color: #d7ddc9; font-size: 12px; font-weight: 700; text-align: center; letter-spacing: .02em; }
 #game-shell:fullscreen { width: 100vw !important; height: 100vh !important; max-width: none !important; aspect-ratio: auto; outline: 0; box-shadow: none; }
 #game-shell:fullscreen #game { width: 100%; height: 100%; }
 #game-shell:fullscreen #game canvas { width: min(100vw, calc(100vh * 16 / 9)) !important; height: auto !important; aspect-ratio: 16 / 9; }
-.quest-log { position: absolute; left: .6%; bottom: 1%; z-index: 20; font: 13px/1.4 'Segoe UI', sans-serif; color: #293d32; }
+.quest-log {
+	position: absolute;
+	left: 5.6%;
+	bottom: 1%;
+	z-index: 20;
+	color: #293d32;
+	font: 12px/1.4 'Segoe UI', Arial, sans-serif;
+}
 .quest-log[hidden], .quest-log__panel[hidden] { display: none; }
 .quest-log button { font: inherit; cursor: pointer; }
-.quest-log__toggle { display: grid; place-items: center; width: clamp(22px, 3.7vw, 29px); height: clamp(22px, 3.7vw, 29px); padding: 0; border: 1px solid #eac994; border-radius: 4px; background: #476451; font-size: clamp(13px, 2vw, 19px) !important; box-shadow: 0 2px 3px #16282080; }
-.quest-log__toggle:hover, .quest-log__toggle:focus-visible { background: #63866d; outline: 2px solid #f5d992; }
-.quest-log__panel { position: absolute; bottom: calc(100% + 8px); left: 0; width: min(360px, 80cqw); max-height: min(380px, 85cqh); display: flex; flex-direction: column; overflow: hidden; background: #f8f2df; border: 2px solid #a57c4d; border-radius: 5px; box-shadow: 0 10px 28px #15251caa; }
-.quest-log__header { display: flex; align-items: center; justify-content: space-between; flex-shrink: 0; padding: 11px 15px; color: #fff7e2; background: #315347; }
-.quest-log__header span, .quest-log__next small { font-size: 9px; font-weight: 800; letter-spacing: .14em; color: #ebc786; }
-.quest-log__header h2 { margin: 0; font-family: Georgia, serif; font-size: 21px; line-height: 1.15; }
-.quest-log__close { border: 0; background: transparent; color: #fff7e2; font-size: 25px !important; line-height: 1; }
-.quest-log__content { overflow-y: auto; overscroll-behavior: contain; padding: 12px 15px 16px; }
-.quest-log__meta { display: flex; justify-content: space-between; color: #6a7968; font-size: 10px; font-weight: 800; letter-spacing: .08em; }
-.quest-log__next { margin-top: 9px; padding: 10px 12px; border-left: 3px solid #daa65d; background: #e8e4cf; }
+.quest-log__controls { display: flex; gap: .65cqw; }
+
+/* Both HUD controls share one HTML style so their appearance stays identical. */
+.quest-log .quest-log__control {
+	display: grid;
+	place-items: center;
+	width: 12.76cqw;
+	height: 6.48cqh;
+	padding: 0;
+	border: 2px solid #e9c490;
+	border-radius: 0;
+	appearance: none;
+	box-shadow: none;
+	text-align: center;
+	outline: none;
+	background: #d2a15f;
+	color: #25382e;
+	font-size: 1.82cqw !important;
+	font-weight: 700;
+	line-height: 1;
+}
+.quest-log .quest-log__control:hover, .quest-log .quest-log__control:focus-visible {
+	background: #e8c08a;
+}
+
+/* Parchment, ink, and offset shadow match the in-game dialogue panels. */
+.quest-log__panel {
+	position: absolute;
+	bottom: calc(100% + 8px);
+	left: calc(12.76cqw + .65cqw);
+	width: min(360px, 80cqw);
+	max-height: min(380px, 85cqh);
+	display: flex;
+	flex-direction: column;
+	overflow: hidden;
+	background: #f3efe1;
+	border: 2px solid #405b4d;
+	box-shadow: 4px 4px 0 #15251caa, inset 0 0 0 1px #d4bd91;
+}
+.quest-log__header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	flex-shrink: 0;
+	padding: 10px 13px 9px;
+	border-bottom: 2px solid #c89258;
+	color: #fff7e2;
+	background: #315347;
+}
+.quest-log__header span, .quest-log__next small {
+	color: #ebc786;
+	font-size: 9px;
+	font-weight: 800;
+	letter-spacing: .12em;
+}
+.quest-log__header h2 {
+	margin: 1px 0 0;
+	color: #fff7e2;
+	font-size: 19px;
+	font-weight: 700;
+	line-height: 1.15;
+}
+.quest-log__close {
+	width: 25px;
+	height: 25px;
+	padding: 0;
+	border: 1px solid #789080;
+	background: #28463c;
+	color: #fff7e2;
+	font-size: 20px !important;
+	line-height: 1;
+}
+.quest-log__close:hover, .quest-log__close:focus-visible {
+	border-color: #f5d992;
+	background: #456b56;
+	outline: 1px solid #f5d992;
+}
+.quest-log__content {
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	padding: 11px 13px 14px;
+	scrollbar-color: #80917b #e4dfce;
+}
+.quest-log__meta {
+	display: flex;
+	justify-content: space-between;
+	padding-bottom: 6px;
+	border-bottom: 1px solid #d5cfbc;
+	color: #6a7968;
+	font-size: 10px;
+	font-weight: 800;
+	letter-spacing: .08em;
+}
+.quest-log__next {
+	margin-top: 9px;
+	padding: 9px 10px;
+	border: 1px solid #d7c69f;
+	border-left: 3px solid #daa65d;
+	background: #e8e4cf;
+}
 .quest-log__next small { display: block; color: #a26d37; }
-.quest-log__next strong { display: block; color: #294d3a; }
-.quest-log__next p, .quest-log__step p { margin: 2px 0 0; font-size: 11px; color: #667368; }
-.quest-log__section h3 { display: flex; justify-content: space-between; margin: 14px 0 2px; font-family: Georgia, serif; font-size: 15px; }
-.quest-log__section h3 span { font: 700 10px 'Segoe UI', sans-serif; color: #8c997f; }
+.quest-log__next strong { display: block; margin-top: 2px; color: #294d3a; }
+.quest-log__next p, .quest-log__step p {
+	margin: 3px 0 0;
+	color: #667368;
+	font-size: 11px;
+}
+.quest-log__section h3 {
+	display: flex;
+	justify-content: space-between;
+	margin: 13px 0 3px;
+	color: #294d3a;
+	font-size: 13px;
+	font-weight: 800;
+}
+.quest-log__section h3 span {
+	align-self: center;
+	color: #8c997f;
+	font: 700 10px 'Segoe UI', Arial, sans-serif;
+}
 .quest-log__intro { margin: 0 0 6px; color: #798474; font-size: 11px; }
 .quest-log__section ol { margin: 0; padding: 0; list-style: none; }
-.quest-log__step { display: flex; gap: 9px; padding: 8px 0; border-bottom: 1px solid #e3dfce; }
-.quest-log__step strong { font-size: 12px; }
-.quest-log__check { flex: 0 0 15px; height: 15px; margin-top: 2px; border: 1px solid #9aab96; border-radius: 3px; text-align: center; line-height: 13px; }
-.quest-log__step.is-done { color: #8c9a89; }
-.quest-log__step.is-done strong { text-decoration: line-through; }
-.quest-log__step.is-done .quest-log__check { background: #678a6e; border-color: #678a6e; color: white; }
+.quest-log__step {
+	display: flex;
+	gap: 8px;
+	padding: 7px 0;
+	border-bottom: 1px solid #e0dac8;
+}
+.quest-log__step strong { color: #34443a; font-size: 11px; }
+.quest-log__check {
+	flex: 0 0 13px;
+	height: 13px;
+	margin-top: 2px;
+	border: 1px solid #879985;
+	background: #faf6e9;
+	text-align: center;
+	font-size: 10px;
+	font-weight: 800;
+	line-height: 11px;
+}
+.quest-log__step.is-done { color: #849080; }
+.quest-log__step.is-done strong { color: #849080; text-decoration: line-through; }
+.quest-log__step.is-done .quest-log__check { border-color: #678a6e; background: #678a6e; color: #fffaf0; }
 @media (max-width: 600px) { #app { padding: 6px; } #game-shell { border-width: 2px; } #hint { font-size: 10px; bottom: 4px; } }

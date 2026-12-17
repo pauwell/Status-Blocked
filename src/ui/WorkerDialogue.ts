@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { PortraitAnimation } from './PortraitAnimation';
+import { audioManager } from '../systems/AudioManager';
 
 export interface WorkerChoice {
   label: string;
@@ -28,10 +29,15 @@ export class WorkerDialogue {
     private readonly onChoose: (choice: WorkerChoice) => void,
     private readonly onClose: () => void,
   ) {
+    scene.input.setDefaultCursor('default');
     this.container = scene.add.container(0, 0).setDepth(3000);
-    const shade = scene.add.rectangle(192, 108, 384, 216, 0x182122, 0.38).setInteractive();
+    const shade = scene.add.rectangle(192, 108, 384, 216, 0x182122, 0.38).setInteractive({ useHandCursor: true });
     const shadow = scene.add.rectangle(157, 152, 294, 116, 0x182122, 0.45);
     const panel = scene.add.rectangle(154, 148, 292, 116, 0xf5f0e2).setStrokeStyle(2, 0x38483f);
+    shade.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+      const bounds = panel.getBounds();
+      if (pointer.worldX < bounds.left || pointer.worldX > bounds.right || pointer.worldY < bounds.top || pointer.worldY > bounds.bottom) this.close();
+    });
     const accent = scene.add.rectangle(11, 148, 5, 112, 0xc57949);
     const speaker = scene.add.text(23, 96, `${name.toUpperCase()}  /  ${role.toUpperCase()}`, {
       fontFamily: 'Segoe UI, Arial, sans-serif', fontSize: '7px', fontStyle: 'bold', color: '#8a4d32', resolution: 4,
@@ -45,7 +51,11 @@ export class WorkerDialogue {
       fontFamily: 'Segoe UI, Arial, sans-serif', fontSize: '6px', color: '#4b5c50', resolution: 4,
     });
     this.portrait = scene.add.sprite(384, 216, portraitKey, 0).setOrigin(1, 1).setScale(1.35);
-    this.container.add([shade, shadow, panel, accent, speaker, speech, rule, this.indicator, this.portrait]);
+    const close = scene.add.text(278, 96, '× CLOSE', {
+      fontFamily: 'Segoe UI, Arial, sans-serif', fontSize: '7px', fontStyle: 'bold', color: '#8a4d32', resolution: 4,
+    }).setOrigin(0.5).setInteractive({ useHandCursor: true });
+    close.on('pointerdown', () => this.close());
+    this.container.add([shade, shadow, panel, accent, speaker, speech, rule, this.indicator, close, this.portrait]);
     for (let index = 0; index < this.pageSize; index++) {
       const y = 155 + index * 14;
       const background = scene.add.rectangle(153, y, 264, 12, 0xe7e1d1).setInteractive({ useHandCursor: true });
@@ -88,11 +98,13 @@ export class WorkerDialogue {
   private choose(index: number): void {
     const choice = this.choices[index];
     if (!choice) return;
+    audioManager.playSfx('confirm');
     this.destroy();
     this.onChoose(choice);
   }
 
   private close(): void {
+    audioManager.playSfx('panelClose');
     this.destroy();
     this.onClose();
   }

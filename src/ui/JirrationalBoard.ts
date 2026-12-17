@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import type { GameplaySimulation, WorkItem, WorkStatus } from '../systems/GameplaySimulation';
 import { nextStep } from '../systems/Guidance';
+import { audioManager } from '../systems/AudioManager';
 
 interface BoardActions {
   close: () => void;
@@ -29,8 +30,15 @@ export class JirrationalBoard {
     this.visibleItems = game.boardItems().visible;
     this.root = scene.add.container(0, 0).setDepth(2500);
     this.content = scene.add.container(0, 0);
-    const backdrop = scene.add.rectangle(192, 108, 384, 216, 0x121b1b, 0.96).setInteractive();
+    scene.input.setDefaultCursor('default');
+    audioManager.start();
+    audioManager.playSfx('panelOpen');
+    const backdrop = scene.add.rectangle(192, 108, 384, 216, 0x121b1b, 0.96).setInteractive({ useHandCursor: true });
     const shell = scene.add.rectangle(192, 108, 374, 206, 0xf2f3ef).setStrokeStyle(1, 0x637b70);
+    backdrop.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+      const bounds = shell.getBounds();
+      if (pointer.worldX < bounds.left || pointer.worldX > bounds.right || pointer.worldY < bounds.top || pointer.worldY > bounds.bottom) this.actions.close();
+    });
     const bar = scene.add.rectangle(192, 16, 372, 21, 0x284f48);
     const icon = scene.add.image(16, 16, 'ui-icons', 0);
     const brand = this.text(24, 10, 'JIRRATIONAL', 9, '#fffaf0', true);
@@ -63,6 +71,7 @@ export class JirrationalBoard {
   private select(index: number): void {
     if (!this.visibleItems.length) return;
     this.selected = (index + this.visibleItems.length) % this.visibleItems.length;
+    audioManager.playSfx('uiClick');
     const item = this.visibleItems[this.selected];
     const col = this.columns.findIndex((column) => column.statuses.includes(item.status));
     const entries = this.itemsForColumn(col);
@@ -173,7 +182,7 @@ export class JirrationalBoard {
   private button(x: number, y: number, w: number, h: number, label: string, action: () => void, color: number, textColor: string): void {
     const box = this.scene.add.rectangle(x, y, w, h, color).setOrigin(0).setInteractive({ useHandCursor: true });
     const text = this.text(x + w / 2, y + h / 2, label, 6.5, textColor, true).setOrigin(0.5);
-    box.on('pointerover', () => box.setAlpha(0.8)); box.on('pointerout', () => box.setAlpha(1)); box.on('pointerdown', action);
+    box.on('pointerover', () => box.setAlpha(0.8)); box.on('pointerout', () => box.setAlpha(1)); box.on('pointerdown', () => { audioManager.playSfx('uiClick'); action(); });
     this.content.add([box, text]);
   }
 }
