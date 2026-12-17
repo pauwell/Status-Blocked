@@ -103,6 +103,14 @@ export class AtlassianPortal {
     this.root.querySelector<HTMLButtonElement>('.portal-close')?.focus({ preventScroll: true });
   }
 
+  openJiraWorkflow(): void {
+    if (this.destroyed) return;
+    this.app = 'jira';
+    this.jiraMode = 'workflow';
+    this.selectedIssue = '';
+    this.open();
+  }
+
   close(): void {
     if (this.root.hidden) return;
     this.root.hidden = true;

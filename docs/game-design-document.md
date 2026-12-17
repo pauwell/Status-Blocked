@@ -1,7 +1,7 @@
 # Status: Blocked — Game Design Document
 
 **Document status:** Canonical future-reference specification  
-**Document version:** 1.6
+**Document version:** 2.6
 **Game version:** 0.1.0  
 **Last updated:** 2026-12-17  
 **Primary platform:** Desktop and laptop browsers  
@@ -114,6 +114,12 @@ The player may:
 - Resume the office between actions.
 - Open a day report and continue to the next of five campaign days.
 - Open the in-game work portal with **P** to reach project, knowledge, service, automation and assistant systems without walking to their office terminals.
+- Jirrational’s portal project board and issue views are the canonical task-board UI. The older standalone Phaser board overlay and its **B BOARD** button/hotkey are retired; open Jirrational from the portal instead.
+- At 13:00 each workday, a soft lunch bell sends the three coworkers to the furnished upper-right lunch nook. They return to their desks when the campaign clock reaches 13:30. This is a visual staff routine; it does not add a player action or bypass existing hourly simulation rules.
+- The whole upper-right terminal/board cluster, including its printer and shelf, is removed and replaced by a single connected lunch nook with multiple small tables and benches. Project tools remain reachable through the portal; no duplicate project terminals remain beside the nook.
+- The lunch tables have small readable meal details (such as trays, cups, napkins, and salt/pepper), with a nearby waste bin. More potted greenery accents the room perimeter without narrowing the central or lunch aisles.
+- Furniture collision bodies match the visible floor-contact footprint, not the full decorative silhouette. The central exit is drawn as an integrated framed door and threshold; its opening aligns with the coworker route while the player can still interact at the door.
+- Interacting with the **Meet**, **Coffee** or **Recharge** areas plays a brief character animation and visual cue. These are free, cosmetic interactions and do not change campaign metrics or time.
 
 Configuration and work-in-progress persist across days. Time is not reset to undo a player choice.
 
@@ -126,7 +132,6 @@ The office is a 384 × 216 logical world rendered to a 1536 × 864 canvas, with 
 **Desktop interaction:** cursor proximity/click  
 **Pause:** Escape  
 **Quest log:** Q  
-**Board:** B  
 **Tutorial hint:** T
 
 Characters and props use y-sorted depth. The office has clear walkable aisles and collision bodies around desks and furniture. Hidden partitions must not block movement contrary to visual presentation.
@@ -135,8 +140,8 @@ Characters and props use y-sorted depth. The office has clear walkable aisles an
 
 ```text
 ┌──────────────────────── THE STUDIO / BACK WALL ───────────────────────┐
-│ [MINA DESK]       [JIRRATIONAL] [CONFLOOENCE]                         │
-│ [JULES DESK]      [HELP.ME]     [AUTOMAYHEM]                          │
+│ [MINA DESK]                          [LUNCH NOOK]                      │
+│ [JULES DESK]                         [TABLES + BENCHES]                │
 │                                                                        │
 │ [ASH DESK]                       [ROVOLUTION]                          │
 │                                                                        │
@@ -149,7 +154,7 @@ Wayfinding should use:
 
 - A gold objective marker at the suggested destination.
 - A text label near the objective destination.
-- `NEXT` guidance in the quest log and Jirrational board.
+- `NEXT` guidance in the quest log and portal’s Jirrational board.
 - Direct interactions and the tutorial hint as fallbacks.
 
 The player must never need to memorize a room position; gold markers are guidance, not the only discoverability path.
@@ -172,7 +177,7 @@ This section is the canonical list of player actions. Updating a task requires a
 
 #### M2 — Find the current employee equipment guide
 
-- **Location:** ConFlooence, upper-right monitor.
+- **Location:** ConFlooence in the work portal (P).
 - **Player action:** Search plausible documents and compare owner, date, audience, claims, and supersession.
 - **Required source:** `DOC-CURRENT`, “Employee Equipment Requests”.
 - **Reject:** `DOC-OLD` and `DOC-CONTRACT` for employee routing purposes.
@@ -192,7 +197,7 @@ This section is the canonical list of player actions. Updating a task requires a
 
 #### M4 — Repair the Jirrational workflow
 
-- **Location:** Jirrational board → Workflow.
+- **Location:** Work portal (P) → Jirrational → Workflow.
 - **Required choices:**
   1. Clone the shared workflow for the Laptop Project, or deliberately accept its impact.
   2. Add developer role permission to the `Ready → In Progress` transition.
@@ -296,7 +301,7 @@ This section is the canonical list of player actions. Updating a task requires a
 
 #### O3 — Inspect and map hidden board statuses
 
-- **Location:** Jirrational board.
+- **Location:** Work portal (P) → Jirrational → board columns and status settings.
 - **Player action:** Map Backlog, Needs Information, Blocked, Reopened, Cancelled or other statuses to visible columns.
 - **Cost:** 15 minutes.
 - **Rule:** Mapping changes visibility, not ticket status or workflow semantics.
@@ -336,10 +341,10 @@ This section is the canonical list of player actions. Updating a task requires a
   - blockers;
   - review state.
 
-#### O7 — Use the printer or office flavor stations
+#### O7 — Visit the office flavor stations
 
-- **Location:** Printer corner.
-- **Purpose:** Adds humor and occasionally points back to a workflow puzzle.
+- **Location:** Meet, Coffee, Recharge, or the lunch nook.
+- **Purpose:** Adds office character and occasional humor.
 - **Rule:** Flavor interactions must not silently alter campaign state.
 
 ---
@@ -525,7 +530,7 @@ The first visit to a new campaign may show an optional guided tutorial. Guided s
 4. Assign Jules the form.
 5. Verify RovoLution’s source.
 
-The tutorial is skippable and never creates state, except by normal player actions. Brovo’s `T` hint derives from live campaign state. The quest log and NEXT board guidance also derive live state and must not hardcode a solution sequence beyond the current state.
+The tutorial is skippable and never creates state, except by normal player actions. Brovo’s `T` hint derives from live campaign state. The quest log and portal NEXT guidance also derive live state and must not hardcode a solution sequence beyond the current state.
 
 ---
 
@@ -554,7 +559,9 @@ Status: Blocked uses a warm, compact, original pixel-art style.
 
 ### 6.2 Environment
 
-The office must feel slightly too orderly: simple warm-oak plank flooring, muted green carpet runners and area rugs, warm desk lamps, plants, meeting tables, coffee steam, active monitors, and restrained architectural borders. The floor is a quiet base layer, not a second visual focal point. It is not a sterile SaaS illustration and not a gritty corporate building. Props are small, legible, and original.
+The office must feel slightly too orderly: simple warm-oak plank flooring, muted green carpet runners and area rugs, warm desk lamps, plants, meeting tables, coffee steam, active monitors, and restrained architectural borders. The lunch nook should read as a shared, used space through a few tiny table items (meal tray/plate, cup, napkins, salt and pepper) and a discreet waste bin. Add perimeter plants as accents, not aisle obstacles. The central exit must read immediately as a framed, warm-wood office door with a visible handle, threshold, and EXIT sign, integrated into the bottom wall. The floor is a quiet base layer, not a second visual focal point. It is not a sterile SaaS illustration and not a gritty corporate building. Props are small, legible, and original.
+
+Collision bodies are placed only beneath visible solid furniture footprints (table legs/bases, bench seats, planter pots, machine bases, and the closed exit door); leaves, labels, rugs, tabletop details, and empty decorative space do not block movement. Keep at least one clearly navigable approach around each furnishing group and preserve the central cross-aisle.
 
 Requirements:
 
@@ -591,27 +598,14 @@ The UI combines compact application chrome with warm notebook/office surfaces:
 
 UI text uses Segoe UI / Arial with resolution 4 in the Phaser canvas. Portal content uses fluid typography that grows on wide displays. All menus must remain readable at 75–200% window scaling and in fullscreen.
 
-### 6.5 Visual sketch — Jirrational board
+### 6.5 Jirrational project view
 
-```text
-┌ JIRRATIONAL / LAPTOP PORTAL ─────────────────────────────── × ┐
-│ [PROJECT]   DELIVERY BOARD          NEXT: Fix start permission │
-│                                                              │
-│ ┌────────┐  ┌──────────┐  ┌────────────┐  ┌────────────────┐│
-│ │BACKLOG │  │ READY    │  │ IN PROGRESS│  │ REVIEW / DONE ││
-│ │ LP-1   │  │ LP-2 !   │  │            │  │ LP-6          ││
-│ └────────┘  │ LP-3 !   │  └────────────┘  └────────────────┘│
-│             │ LP-4 !   │                                     │
-│             └──────────┘                                     │
-│                                                              │
-│ [Card detail] status / owner / estimate / blocker / action    │
-└──────────────────────────────────────────────────────────────┘
-```
+The responsive project board, issue register, issue details, and workflow settings inside the work portal are the canonical Jirrational views. Do not add a separate Phaser board overlay or a duplicate office HUD button; the portal’s Jirrational navigation is the single entry point.
 
 ### 6.6 Visual sketch — office status HUD
 
 ```text
-┌───────────────┐                                      B BOARD
+┌───────────────┐                                      P PORTAL
 │ DAY 1 / 5     │  09:00   DELIVERY  0                 Q JOURNAL
 │ DEL  0  QLT 78│  480 MIN  QUALITY 78  MORAL 72       [GOLD NEXT]
 │ MOR 72  DEBT18│  PROCESS DEBT 18
@@ -684,8 +678,8 @@ Effects use the same local synthesizer and mix bus. Noise is filtered and brief;
 
 | Cue (`SfxCue`) | Player-facing sound | Trigger |
 |---|---|---|
-| `uiClick` | Quiet wooden/plastic tick | Ordinary choice, board navigation, or unmuting |
-| `panelOpen` | Soft paper swish with two rising notes | Opening a neutral information panel or the board |
+| `uiClick` | Quiet wooden/plastic tick | Ordinary choice, portal navigation, or unmuting |
+| `panelOpen` | Soft paper swish with two rising notes | Opening a neutral information panel |
 | `panelClose` | Short downward note and muted swish | Closing a panel or skipping a dialogue |
 | `confirm` | Small, warm three-note chord | Confirmed menu/dialogue action or a positively completed result |
 | `blocked` | Low paired notes with a soft thud | A rejected, unsafe, or blocked result |
@@ -727,7 +721,9 @@ Required support:
 ### 9.2 Display
 
 - Preserve 16:9 logical layout.
-- Support 75%, 100%, 125%, 150%, and 200% window presets.
+- Default to Auto scaling that fits the available viewport; a saved manual scale selection takes precedence.
+- Support Auto plus 75%, 100%, 125%, 150%, and 200% window presets.
+- Treat the previous implicit 100% default as Auto; preserve explicit manual choices across visits.
 - Constrain window size to available viewport.
 - Support fullscreen.
 - Keep UI text antialiased and 4× resolution while pixel sprites stay nearest-neighbor.
@@ -762,7 +758,7 @@ Before post-vertical-slice release:
 - `src/systems/Guidance.ts`: live next-action guidance.
 - `src/systems/SaveSystem.ts`: local save and tutorial persistence.
 - `src/systems/WorkerAdvice.ts`: deterministic worker clues.
-- `src/ui/`: reusable board, dialogue, portraits, quest log and tutorial UI.
+- `src/ui/`: portal, dialogue, portraits, quest log and tutorial UI.
 - `src/ui/AtlassianPortal.ts`: responsive in-game app hub. It presents only the project-specific Jirrational, ConFlooence, HELP.ME, AutoMAYhem and RovoLution workflows; simulation methods remain authoritative for all state changes.
 - `src/ui/UiTheme.ts`: shared navy/blue/neutral palette for Phaser menus and dialogs.
 - `public/assets/`: generated original PNG content.
@@ -785,6 +781,9 @@ Before post-vertical-slice release:
 - `End of Day` stops normal work progress.
 - Work/configuration carries into the next day.
 - Finishing day 5 does not reset by itself; the player returns to title.
+- At 17:00, a soft bell cues the team to walk out through the normal-width central exit before the day report appears. Coworkers follow the same route with a short stagger; slight sprite overlap is acceptable. Morning arrival mirrors this route. The report remains available for review; choosing to review the office brings the team back without advancing the day.
+- The player can interact with the central exit at any time to choose whether to file the day report and leave. Confirming uses the existing `finishDay()` lifecycle, which simulates any remaining work ticks; declining returns to the office without changing campaign state.
+- When the player commits to the next day, fade to a black interstitial with a clear `DAY X` title, then fade back as the team walks in and returns to their desks. The morning-triage choices appear after the transition. This presentation never advances simulation time or changes campaign state beyond the existing `startNextDay()` call.
 
 ### 10.4 State invariants
 
@@ -811,7 +810,7 @@ Before a gameplay update can be considered complete:
 4. New time-consuming actions consume 15 minutes or use a documented cost.
 5. New work or service clocks are visible and persisted.
 6. The quest log and NEXT guidance agree with live state.
-7. The Jirrational board displays the item, owner, estimate, and blocker.
+7. The portal’s Jirrational board displays each item, owner, estimate, and blocker; no duplicate legacy board overlay or B BOARD button is exposed.
 8. Worker advice remains true for the affected state.
 9. Save data loads, corruptly or old saves fail safely, and no state disappears unexpectedly.
 10. Keyboard and mouse paths both function.
@@ -819,8 +818,18 @@ Before a gameplay update can be considered complete:
 12. A production build passes TypeScript and Vite compilation.
 13. The portal exposes the existing six work items, source provenance and access, workflow repair, service request clocks, guarded automation and Rovo source verification without bypassing simulation rules.
 14. Colleague dialogue remains available as the human interaction path; portal access must not silently assign, start, accept or complete developer-owned work.
-15. Main menu, options, pause/day reports, quest log, board and dialogue panels share the portal-style neutral/blue application palette; green is not used as generic menu chrome.
+15. Main menu, options, pause/day reports, quest log and dialogue panels share the portal-style neutral/blue application palette; green is not used as generic menu chrome.
 16. Portal text scales with the game shell and remains readable at default and 200% display scales.
+17. A first visit opens at an automatic viewport-fit size; selecting a manual scale in Options persists and overrides Auto on later visits.
+18. The 17:00 bell, worker departure, report review, next-day title/fade, and worker return are presented once per transition; existing report choices and the simulation's day/tick lifecycle remain authoritative.
+19. The central exit is reachable by keyboard and mouse; confirming departure files the report through the normal simulation lifecycle, while cancelling leaves the day unchanged.
+20. Coworkers depart and arrive with a short stagger through the normal-width exit; minor sprite overlap is acceptable and movement does not alter campaign state or consume time.
+21. The 13:00 bell and lunch walk occur once per campaign day; coworkers remain at the lunch nook until 13:30, then return to their desks. Saving/loading or advancing to another day must not replay the same day's lunch twice.
+22. The entire upper-right terminal/board cluster is replaced by one walkable lunch nook with tables and benches; project-app access remains available through the portal and no former terminal remains adjacent to the nook.
+23. Meet, Coffee and Recharge interactions animate the player briefly without consuming campaign time or changing simulation state; keyboard and mouse interaction both work.
+24. Lunch tables have small pixel-scale dining details and a nearby bin; additional plants stay at room edges and do not obstruct the aisles.
+25. The central exit reads as a door integrated into the wall, with a matching doorway in the wall collision layout and an interaction point reachable from inside.
+26. Desk, planter, machine, table, bench, lounge and door colliders match their solid floor-contact footprints; visually clear routes remain traversable.
 
 ### 11.1 Testing scenarios
 
@@ -847,13 +856,24 @@ Future updates must test at least:
 - final endings and metric thresholds;
 - 75–200% display scaling.
 - Portal open/close and app-switcher navigation by mouse and keyboard; Jira issue detail and workflow; ConFlooence stale/current/wrong-audience and access cases; service desk clocks and duplicate triage; automation dry-run/enable; Rovo verification; portal actions at 75–200% display scaling.
+- Confirm the office HUD has only the portal and quest-log buttons; open the Jirrational board, issues and workflow through the portal, including keyboard navigation, with no B BOARD overlay remaining.
 - Visual coherence and text legibility for title/options/pause/dialogue/quest menus and portal at 75%, 100%, and 200% display scales.
+- Automatic initial viewport fit and persistent manual scale override, including recalculation after window resize.
+- 17:00 worker departure and report; report review returns workers without changing the day; starting days 2–5 presents the `DAY X` interstitial and returns workers before morning triage; day 5 still routes to the ending without starting another day.
+- Use the central exit by walking up and pressing E/Space and by clicking; confirm report filing with remaining work time, then cancel and verify campaign state stays unchanged.
+- Observe the 17:00 departure and morning return through the normal-width exit with a short stagger; verify movement does not alter campaign state.
+- Reach 13:00 through hourly advancement and 15-minute actions; verify one bell, a lunch walk, a return at 13:30, and no duplicate on save/resume or next-day reset.
+- Inspect the lunch nook visually and confirm the player cannot become blocked by its benches/tables.
+- Walk around both sides of the lunch tables, past the waste bin and new perimeter planters, and up to the exit; confirm no invisible collision blocks clear floor or lets the player cross solid furniture.
+- Confirm the central exit has a framed door, handle, threshold and sign, and that the doorway matches the coworker route.
+- Confirm the former upper-right board and terminal area contains only the connected lunch nook, with the project apps still accessible from the portal.
+- Trigger Meet, Coffee and Recharge through keyboard and mouse; verify each animation ends, movement resumes and no minutes/metrics change.
 
 ---
 
 ## 12. Focused work portal
 
-The office terminals are also reachable from a single in-game Atlazian-inspired portal, opened with **P** or the portal control. The portal reduces navigation friction but does not remove the office's human conversations or change campaign rules.
+The in-game Atlazian-inspired portal, opened with **P** or the portal control, provides access to the project systems; the office remains the place for human conversations and social areas. The portal reduces navigation friction without changing campaign rules.
 
 ### Apps and responsibilities
 
@@ -925,3 +945,13 @@ Every AI or human update must:
 | 1.4 | 2026-12-17 | Added persistent separate music/effects volume controls, slightly raised default music level, and improved options, tutorial, modal and title-screen spacing. |
 | 1.5 | 2026-12-17 | Added a focused Atlazian-inspired in-game portal app shell to reach the six-ticket Jira-like project, ConFlooence source workflow, HELP.ME service desk, AutoMAYhem, and RovoLution without office-terminal travel. Existing simulation gates and colleague conversations remain authoritative; added portal accessibility and coverage criteria. |
 | 1.6 | 2026-12-17 | Unified game menus, board and dialogue panels with the portal's navy/blue/neutral UI palette; removed green as generic menu chrome and introduced fluid, larger portal typography for wide displays. |
+| 1.7 | 2026-12-17 | Made Auto viewport-fit the default display scale for new players while preserving saved manual scale presets and resize behavior. |
+| 1.8 | 2026-12-17 | Added the 17:00 bell and worker clock-out, a `DAY X` fade interstitial with worker return when starting the next day, and acceptance coverage while preserving report review and simulation state ownership. |
+| 1.9 | 2026-12-18 | Slowed the clock-out walk and staggered coworker departures through the central exit to prevent sprite overlap. |
+| 2.0 | 2026-12-18 | Made the central office exit interactive, with a confirmation to file the day report using the existing simulation lifecycle. |
+| 2.1 | 2026-12-18 | Changed clock-out and morning return to coordinated, concurrent movement on separate lanes through a widened exit. |
+| 2.2 | 2026-12-18 | Restored the normal-width doorway and used a short stagger on the shared coworker exit and arrival route. |
+| 2.3 | 2026-12-18 | Replaced the upper-right printer/shelf corner with a lunch nook; added the daily 13:00–13:30 coworker lunch routine and brief cosmetic Meet, Coffee and Recharge animations. |
+| 2.4 | 2026-12-18 | Expanded the lunch nook over the full upper-right terminal/board cluster and removed those duplicated world terminals; project apps remain in the portal. |
+| 2.5 | 2026-12-18 | Specified lunch-table details and additional perimeter plants, aligned furniture collisions to visible footprints, and redesigned the central exit as an integrated door and doorway. |
+| 2.6 | 2026-12-18 | Retired the legacy standalone Jirrational board overlay and B BOARD control; the portal’s updated Jirrational board, issues and workflow are the canonical views. |

@@ -9,7 +9,6 @@ export class QuestLog {
   // Keep the journal as HTML for accessible controls and scrolling over the pixel-art canvas.
   private readonly root = document.createElement('div');
   private readonly controls = document.createElement('div');
-  private readonly boardButton = document.createElement('button');
   private readonly portalButton = document.createElement('button');
   private readonly toggle = document.createElement('button');
   private readonly panel = document.createElement('section');
@@ -29,17 +28,11 @@ export class QuestLog {
     private readonly game: GameplaySimulation,
     shell: HTMLElement,
     private readonly onOpenChange: (open: boolean) => void,
-    onBoardOpen: () => void,
     onPortalOpen: () => void,
   ) {
     this.root.className = 'quest-log';
     this.controls.className = 'quest-log__controls';
-    this.boardButton.className = 'quest-log__control';
-    this.boardButton.type = 'button';
-    this.boardButton.textContent = 'B  BOARD';
-    this.boardButton.setAttribute('aria-label', 'Open Jirrational board');
-    this.boardButton.addEventListener('click', onBoardOpen);
-    this.portalButton.className = 'quest-log__control';
+    this.portalButton.className = 'quest-log__control quest-log__portal';
     this.portalButton.type = 'button';
     this.portalButton.textContent = 'P  PORTAL';
     this.portalButton.title = 'Open work portal (P)';
@@ -71,7 +64,7 @@ export class QuestLog {
     header.append(heading, close);
     this.content.className = 'quest-log__content';
     this.panel.append(header, this.content);
-    this.controls.append(this.boardButton, this.portalButton, this.toggle);
+    this.controls.append(this.portalButton, this.toggle);
     this.root.append(this.controls, this.panel);
     shell.append(this.root);
     this.toggle.addEventListener('click', () => this.setOpen(this.panel.hasAttribute('hidden')));
@@ -110,9 +103,9 @@ export class QuestLog {
     const lp1 = item('LP-1');
     const steps: QuestStep[] = [
       { text: 'Walk to Mina’s desk and ask for help', done: game.completedMilestones.has('asked-mina-for-help') },
-      { text: 'Visit ConFlooence and find the current employee equipment guide', done: !!lp1?.linkedDocuments.includes('DOC-CURRENT'), detail: 'Open ConFlooence from P PORTAL or use the upper-right monitor; link the guide to LP-1.' },
+      { text: 'Visit ConFlooence and find the current employee equipment guide', done: !!lp1?.linkedDocuments.includes('DOC-CURRENT'), detail: 'Open ConFlooence from P PORTAL; link the guide to LP-1.' },
       { text: 'Confirm the portal request fields', done: done('LP-1'), detail: 'In the current guide, confirm the employee requirements.' },
-      { text: 'Go to the board and fix the workflow', done: game.workflowFixed, detail: 'Open Jirrational from P PORTAL or B BOARD; clone the shared workflow, allow developers to start work and remove the redundant field.' },
+      { text: 'Open Jirrational and fix the workflow', done: game.workflowFixed, detail: 'In P PORTAL → Jirrational, clone the shared workflow, allow developers to start work and remove the redundant field.' },
       { text: 'Talk to Jules and start the request form', done: !!item('LP-2')?.assignee && ['In Progress', 'Review', 'Done'].includes(item('LP-2')!.status), detail: 'Assign LP-2 to Jules, then choose Start.' },
       { text: 'Give Mina the routing guide and start routing', done: !!item('LP-3')?.assignee && ['In Progress', 'Review', 'Done'].includes(item('LP-3')!.status), detail: 'In P PORTAL → ConFlooence, link the current guide to LP-3 and grant Mina access; talk to Mina to assign and start it.' },
       { text: 'Ask Ash to start the approval workflow', done: !!item('LP-4')?.assignee && ['In Progress', 'Review', 'Done'].includes(item('LP-4')!.status) },

@@ -12,10 +12,10 @@ export function nextStep(game: GameplaySimulation): Guidance {
   if (game.phase === 'End of Day') return { target: 'pause', objective: 'Review the day', detail: 'Open the day report from Pause to continue.' };
   if (game.minutesRemaining <= 0) return { target: 'pause', objective: 'End the workday', detail: 'Press Esc to file the report and start the next day. Progress carries over.' };
   if (requirements && requirements.status !== 'Done') {
-    return { target: 'wiki', objective: requirements.linkedDocuments.includes('DOC-CURRENT') ? 'Confirm portal requirements' : 'Find the current employee guide', detail: 'Open ConFlooence from the work portal (P) or use its office terminal. The guide resolves LP-1.' };
+    return { target: 'wiki', objective: requirements.linkedDocuments.includes('DOC-CURRENT') ? 'Confirm portal requirements' : 'Find the current employee guide', detail: 'Open ConFlooence from the work portal (P). The guide resolves LP-1.' };
   }
-  if (form?.blockers.some((b) => b.code === 'permission')) return { target: 'board', objective: 'Fix the blocked start transition', detail: 'Open Jirrational from the work portal (P) or board (B), then inspect Workflow.' };
-  if (approval?.blockers.some((b) => b.code === 'required-field')) return { target: 'board', objective: 'Remove the redundant workflow field', detail: 'Open Jirrational → Workflow in the portal (P) or board (B). Employee justification remains required.' };
+  if (form?.blockers.some((b) => b.code === 'permission')) return { target: 'board', objective: 'Fix the blocked start transition', detail: 'Open Jirrational from the work portal (P), then inspect Workflow.' };
+  if (approval?.blockers.some((b) => b.code === 'required-field')) return { target: 'board', objective: 'Remove the redundant workflow field', detail: 'Open Jirrational → Workflow in the portal (P). Employee justification remains required.' };
   if (form && !form.assignee && form.status !== 'Done') return { target: 'jules', objective: 'Assign the form to Jules', detail: 'Talk to Jules at the middle-left desk; assigning work takes 15 minutes.' };
   if (form?.assignee === 'jules' && form.status === 'Ready') return { target: 'jules', objective: 'Start the form task', detail: 'Talk to Jules and choose Start; developers work during ticks.' };
   if (routing && !routing.linkedDocuments.includes('DOC-CURRENT')) return { target: 'wiki', objective: 'Link the routing guide', detail: 'Link the current employee guide to LP-3 in ConFlooence (portal P).'};

@@ -8,6 +8,8 @@ export type SfxCue =
   | 'footstep'
   | 'terminal'
   | 'clock'
+  | 'clockOutBell'
+  | 'lunchBell'
   | 'dayReport'
   | 'pageTurn';
 
@@ -163,6 +165,15 @@ class AudioManager {
       case 'clock':
         this.tone(587.33, 0.07, 'sine', 0.018, effectsBus, 0, 0.005);
         this.tone(784, 0.11, 'sine', 0.016, effectsBus, 0.11, 0.008);
+        break;
+      case 'clockOutBell':
+        this.tone(1046.5, 0.72, 'sine', 0.024, effectsBus, 0, 0.006, -3);
+        this.tone(1318.5, 0.62, 'sine', 0.014, effectsBus, 0.015, 0.008, 2);
+        this.tone(1760, 0.4, 'sine', 0.007, effectsBus, 0.025, 0.01, -2);
+        break;
+      case 'lunchBell':
+        this.tone(880, 0.48, 'sine', 0.02, effectsBus, 0, 0.008, -2);
+        this.tone(1174.66, 0.42, 'sine', 0.012, effectsBus, 0.13, 0.01, 2);
         break;
       case 'dayReport':
         [261.63, 329.63, 392, 493.88].forEach((frequency, index) => this.tone(frequency, 0.75, 'sine', 0.018, effectsBus, index * 0.055, 0.12));

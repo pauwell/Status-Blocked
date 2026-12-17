@@ -2,14 +2,14 @@ import Phaser from 'phaser';
 import { audioManager } from '../systems/AudioManager';
 import { UI_COLORS } from '../ui/UiTheme';
 
-const SCALES = [75, 100, 125, 150, 200];
+const SCALES: Array<number | 'auto'> = [75, 100, 'auto', 125, 150, 200];
 
 export class OptionsScene extends Phaser.Scene {
   private returnTo = 'MainMenuScene';
   private scaleText?: Phaser.GameObjects.Text;
   private fullscreenText?: Phaser.GameObjects.Text;
   private fullscreenButton?: Phaser.GameObjects.Rectangle;
-  private selectedScale = 100;
+  private selectedScale: number | 'auto' = 'auto';
   constructor() { super('OptionsScene'); }
   private addText(x: number, y: number, text: string, style: Phaser.Types.GameObjects.Text.TextStyle = {}): Phaser.GameObjects.Text {
     return this.add.text(x, y, text, { ...style, fontFamily: 'Segoe UI, Arial, sans-serif', resolution: 4 });
@@ -20,14 +20,14 @@ export class OptionsScene extends Phaser.Scene {
     this.cameras.main.setBackgroundColor(UI_COLORS.backdrop);
     this.add.rectangle(192, 108, 352, 198, UI_COLORS.surface).setStrokeStyle(1, UI_COLORS.border);
     this.addText(192, 25, 'DISPLAY / OPTIONS', { fontSize: '16px', color: '#172b4d', fontStyle: 'bold' }).setOrigin(0.5);
-    this.addText(192, 43, 'Render: 1536 × 864 · window size adjusts separately', { fontSize: '8px', color: '#626f86' }).setOrigin(0.5);
+    this.addText(192, 43, 'AUTO fits the window · choose a preset to set size', { fontSize: '8px', color: '#626f86' }).setOrigin(0.5);
     this.add.rectangle(192, 52, 312, 1, UI_COLORS.border);
-    const savedScale = Number(localStorage.getItem('status-blocked-scale') ?? 100);
-    this.selectedScale = SCALES.includes(savedScale) ? savedScale : 100;
-    localStorage.setItem('status-blocked-scale', String(this.selectedScale));
+    const savedScale = localStorage.getItem('status-blocked-scale');
+    const isLegacyDefault = savedScale === '100' && localStorage.getItem('status-blocked-scale-explicit') !== 'true';
+    this.selectedScale = isLegacyDefault ? 'auto' : SCALES.find((scale) => String(scale) === savedScale) ?? 'auto';
     this.addText(38, 63, 'WINDOW SCALE', { fontSize: '9px', color: '#172b4d' });
     this.button(196, 66, '−', () => this.shiftScale(-1));
-    this.scaleText = this.addText(240, 66, `${this.selectedScale}%`, { fontSize: '11px', color: '#1868db', fontStyle: 'bold' }).setOrigin(0.5);
+    this.scaleText = this.addText(240, 66, this.scaleLabel(), { fontSize: '11px', color: '#1868db', fontStyle: 'bold' }).setOrigin(0.5);
     this.button(284, 66, '+', () => this.shiftScale(1));
     this.addText(38, 88, 'WINDOW MODE', { fontSize: '9px', color: '#172b4d' });
     this.fullscreenButton = this.add.rectangle(250, 90, 112, 19, UI_COLORS.neutral).setStrokeStyle(1, UI_COLORS.border).setInteractive({ useHandCursor: true });
@@ -78,14 +78,16 @@ export class OptionsScene extends Phaser.Scene {
     const index = SCALES.indexOf(this.selectedScale);
     this.selectedScale = SCALES[(index + delta + SCALES.length) % SCALES.length];
     localStorage.setItem('status-blocked-scale', String(this.selectedScale));
-    this.scaleText?.setText(`${this.selectedScale}%`);
+    localStorage.setItem('status-blocked-scale-explicit', 'true');
+    this.scaleText?.setText(this.scaleLabel());
     this.applyScale();
   }
+  private scaleLabel(): string { return this.selectedScale === 'auto' ? 'AUTO' : `${this.selectedScale}%`; }
   private updateFullscreenLabel(): void {
     this.fullscreenText?.setText(this.scale.isFullscreen ? 'EXIT FULLSCREEN' : 'ENTER FULLSCREEN');
     this.fullscreenButton?.setFillStyle(this.scale.isFullscreen ? UI_COLORS.blueTint : UI_COLORS.neutral);
   }
-  private applyScale(): void { window.dispatchEvent(new CustomEvent('display-scale', { detail: this.selectedScale })); }
+  private applyScale(): void { window.dispatchEvent(new CustomEvent<number | 'auto'>('display-scale', { detail: this.selectedScale })); }
   private returnBack(): void {
     if (this.returnTo === 'OfficeScene') {
       this.scene.stop();

@@ -168,9 +168,9 @@ body { background: radial-gradient(ellipse at 50% 42%, #253858 0%, #172b4d 65%, 
 /* Quest journal follows the portal's white, navy and blue visual system. */
 .quest-log { color: #172b4d; }
 .quest-log .quest-log__control { border: 1px solid #dfe1e6; border-radius: 4px; background: #f1f2f4; color: #172b4d; box-shadow: 0 1px 2px #091e4214; }
-.quest-log .quest-log__control:nth-child(2) { border-color: #1868db; background: #1868db; color: #fff; }
+.quest-log .quest-log__portal { border-color: #1868db; background: #1868db; color: #fff; }
 .quest-log .quest-log__control:hover, .quest-log .quest-log__control:focus-visible { background: #ebecf0; }
-.quest-log .quest-log__control:nth-child(2):hover, .quest-log .quest-log__control:nth-child(2):focus-visible { background: #0c66e4; }
+.quest-log .quest-log__portal:hover, .quest-log .quest-log__portal:focus-visible { background: #0c66e4; }
 .quest-log__panel { background: #fff; border: 1px solid #dfe1e6; border-radius: 6px; box-shadow: 0 10px 28px #091e4240; }
 .quest-log__header { border-bottom: 1px solid #dfe1e6; color: #172b4d; background: #f7f8f9; }
 .quest-log__header span, .quest-log__next small { color: #1868db; font-size: 10px; }

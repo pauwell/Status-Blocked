@@ -16,3 +16,4 @@ See the [Game Design Document](docs/game-design-document.md) for the canonical g
 ## Deploy to GitHub Pages
 
 The `main` branch deploys through GitHub Actions.
+https://pauwell.github.io/Status-Blocked/
