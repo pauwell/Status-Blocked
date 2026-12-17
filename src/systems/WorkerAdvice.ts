@@ -40,7 +40,7 @@ export function getWorkerAdvice(simulation: GameplaySimulation, developerId: Dev
   const issue = task.blockers.find((entry) => entry.hard) ?? task.blockers[0];
   if (issue) return `${task.id}: ${lines[developerId][issue.code] ?? issue.message}`;
   if (task.status === 'Review') return `${task.id} is in Review. Record evidence for every acceptance criterion before moving it to Done.`;
-  if (task.status === 'In Progress') return `${task.id} has ${task.remaining.toFixed(1)} effort left. Advance work ticks; inspections do not consume time.`;
-  if (!task.assignee) return `${task.id} has no assignee. Match its skills and remaining effort to an available developer before starting it.`;
+  if (task.status === 'In Progress') return `${task.id} has ${task.remaining.toFixed(1)} estimated hours of work left. Advance time; inspections do not consume time.`;
+  if (!task.assignee) return `${task.id} has no assignee. Match its skills and remaining estimated hours to an available developer before starting it.`;
   return `${task.id} is ${task.status}. Check its owner, source access and valid transition before advancing work.`;
 }

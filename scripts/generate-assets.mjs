@@ -71,28 +71,64 @@ save('sprites/office_props.png', 256, 96, ({rect}) => {
   frame(9,(x,y)=>{ rect(x+5,y+3,22,18,[52,78,78]); rect(x+7,y+5,18,14,[196,219,190]); rect(x+9,y+7,14,4,[87,145,131]); rect(x+9,y+13,10,1,[68,130,128]); rect(x+9,y+16,13,1,[68,130,128]); rect(x+12,y+21,8,2,[52,78,78]); });
   frame(10,(x,y)=>{ rect(x+3,y+4,26,17,[61,72,61]); rect(x+5,y+5,22,13,[196,183,148]); rect(x+7,y+7,18,9,[239,225,184]); rect(x+9,y+8,5,4,[217,153,113]); rect(x+16,y+8,6,3,[175,193,142]); rect(x+12,y+13,7,2,[115,154,135]); rect(x+20,y+13,4,2,[201,168,104]); rect(x+5,y+19,22,2,[84,86,67]); });
   frame(11,(x,y)=>{ rect(x+5,y+4,22,18,[60,69,55]); rect(x+7,y+5,18,15,[150,120,86]); rect(x+8,y+7,16,2,[211,185,139]); rect(x+8,y+12,16,2,[211,185,139]); rect(x+9,y+8,4,4,[178,93,76]); rect(x+14,y+8,3,4,[119,162,136]); rect(x+18,y+8,4,4,[221,194,136]); rect(x+10,y+14,5,4,[226,204,165]); rect(x+16,y+14,6,4,[113,140,110]); });
+  // Modern standing desk: layered wood, steel frame, laptop, keyboard and coffee.
+  frame(0,(x,y)=>{ rect(x+1,y+19,30,3,[41,58,53,90]); rect(x+3,y+8,26,10,[43,68,61]); rect(x+2,y+7,28,2,[240,197,143]); rect(x+3,y+9,26,6,[192,142,99]); rect(x+3,y+15,26,2,[147,100,72]); rect(x+5,y+17,2,6,[47,72,65]); rect(x+25,y+17,2,6,[47,72,65]); rect(x+8,y,15,10,[35,57,58]); rect(x+9,y+1,13,7,[67,147,143]); rect(x+10,y+2,11,1,[155,214,195]); rect(x+10,y+4,5,1,[218,234,203]); rect(x+10,y+6,8,1,[147,204,178]); rect(x+8,y+10,15,2,[224,220,193]); rect(x+10,y+10,11,1,[74,101,93]); rect(x+24,y+9,3,3,[246,231,200]); rect(x+25,y+8,2,1,[193,111,76]); rect(x+4,y+10,3,3,[210,166,99]); });
+  // Terminal screen, with layered bezel and space for animated status lines.
+  frame(1,(x,y)=>{ rect(x+3,y+2,26,17,[37,58,58]); rect(x+4,y+1,24,16,[42,71,68]); rect(x+5,y+2,22,13,[80,132,126]); rect(x+6,y+3,20,11,[39,102,100]); rect(x+7,y+4,18,1,[127,197,173]); rect(x+8,y+7,8,1,[211,225,199]); rect(x+8,y+10,12,1,[142,204,182]); rect(x+22,y+12,2,1,[241,194,104]); rect(x+14,y+17,4,3,[54,76,70]); rect(x+10,y+20,12,2,[100,118,101]); rect(x+11,y+20,10,1,[187,189,155]); });
+  // Shared printer with a paper tray and a small lit status screen.
+  frame(3,(x,y)=>{ rect(x+5,y+19,22,3,[37,61,55,90]); rect(x+5,y+7,22,12,[61,86,78]); rect(x+7,y+6,18,10,[153,178,156]); rect(x+9,y+3,14,5,[246,237,204]); rect(x+10,y+4,12,1,[201,207,181]); rect(x+9,y+9,14,4,[53,119,107]); rect(x+10,y+10,7,1,[178,221,185]); rect(x+22,y+9,3,2,[237,189,105]); rect(x+10,y+15,12,2,[222,218,191]); rect(x+12,y+16,8,1,[168,177,154]); rect(x+8,y+19,16,2,[45,67,61]); });
+  // Espresso machine, counter, cup and control lights.
+  frame(4,(x,y)=>{ rect(x+4,y+19,24,3,[40,55,48,90]); rect(x+5,y+14,22,8,[86,105,90]); rect(x+4,y+13,24,2,[220,176,123]); rect(x+7,y+3,18,10,[48,75,70]); rect(x+8,y+4,16,3,[127,154,136]); rect(x+9,y+5,4,1,[208,219,191]); rect(x+20,y+5,2,1,[235,191,104]); rect(x+10,y+8,12,5,[77,96,81]); rect(x+14,y+8,3,2,[44,65,58]); rect(x+14,y+10,1,2,[217,180,126]); rect(x+12,y+11,6,2,[240,230,200]); rect(x+13,y+12,4,1,[173,115,75]); rect(x+7,y+16,18,1,[140,163,139]); rect(x+8,y+19,16,1,[60,79,68]); });
+  // Layered planter, leaves and pot highlights.
+  frame(5,(x,y)=>{ rect(x+6,y+20,20,2,[34,62,47,95]); rect(x+10,y+14,12,7,[160,103,71]); rect(x+9,y+13,14,2,[226,174,119]); rect(x+11,y+15,10,1,[203,145,98]); rect(x+12,y+18,8,1,[133,85,64]); rect(x+15,y+5,2,9,[54,116,76]); rect(x+11,y+6,3,7,[59,144,99]); rect(x+8,y+8,4,4,[85,173,110]); rect(x+12,y+3,4,7,[75,168,108]); rect(x+15,y+2,4,8,[106,190,126]); rect(x+18,y+6,5,5,[58,145,97]); rect(x+21,y+8,3,3,[118,197,126]); rect(x+13,y+4,1,4,[163,218,156]); rect(x+19,y+7,2,1,[161,216,156]); });
+  frame(6,(x,y)=>{ rect(x+5,y+20,22,2,[35,56,51,100]); rect(x+5,y+3,22,17,[42,64,61]); rect(x+7,y+4,18,14,[78,100,91]); rect(x+8,y+5,16,3,[42,68,66]); rect(x+8,y+9,16,3,[42,68,66]); rect(x+8,y+13,16,3,[42,68,66]); rect(x+9,y+6,8,1,[116,143,126]); rect(x+9,y+10,8,1,[116,143,126]); rect(x+9,y+14,8,1,[116,143,126]); rect(x+19,y+6,2,1,[144,216,168]); rect(x+19,y+10,2,1,[231,192,103]); rect(x+19,y+14,2,1,[144,216,168]); rect(x+7,y+18,18,2,[50,69,62]); rect(x+9,y+20,3,2,[44,61,54]); rect(x+20,y+20,3,2,[44,61,54]); });
+  // Glass-topped collaboration table with a laptop, notebook and drink.
+  frame(7,(x,y)=>{ rect(x+3,y+18,26,2,[34,62,53,90]); rect(x+3,y+6,26,10,[47,84,76]); rect(x+4,y+5,24,2,[146,196,174]); rect(x+5,y+7,22,7,[102,154,139]); rect(x+6,y+8,20,1,[171,212,190]); rect(x+7,y+15,2,7,[50,68,62]); rect(x+23,y+15,2,7,[50,68,62]); rect(x+9,y+9,7,4,[235,226,194]); rect(x+10,y+10,5,1,[169,157,126]); rect(x+18,y+8,7,4,[55,91,92]); rect(x+19,y+9,5,2,[134,200,183]); rect(x+17,y+12,9,1,[216,216,192]); });
+  // Lounge sofa, cushions and warm timber legs.
+  frame(12,(x,y)=>{ rect(x+2,y+19,28,3,[40,55,49,100]); rect(x+3,y+7,26,13,[43,83,74]); rect(x+4,y+4,24,11,[78,136,119]); rect(x+5,y+5,22,5,[102,165,143]); rect(x+6,y+11,20,7,[117,177,150]); rect(x+4,y+12,3,7,[68,121,104]); rect(x+25,y+12,3,7,[68,121,104]); rect(x+8,y+12,7,5,[220,176,112]); rect(x+17,y+12,7,5,[219,222,189]); rect(x+6,y+20,3,3,[112,78,56]); rect(x+23,y+20,3,3,[112,78,56]); });
+  // A floor lamp with a softly lit shade.
+  frame(13,(x,y)=>{ rect(x+9,y+21,14,2,[56,72,62]); rect(x+15,y+6,2,15,[65,82,70]); rect(x+10,y+3,12,5,[195,151,92]); rect(x+11,y+2,10,4,[244,213,151]); rect(x+12,y+3,8,1,[255,237,189]); rect(x+14,y+8,4,1,[250,224,165]); });
+  // Freestanding agile board with sticky notes and timber edging.
+  frame(14,(x,y)=>{ rect(x+3,y+2,26,17,[71,90,77]); rect(x+4,y+3,24,15,[216,213,185]); rect(x+5,y+4,22,1,[247,232,195]); rect(x+6,y+6,5,4,[237,180,104]); rect(x+13,y+6,5,4,[144,190,167]); rect(x+20,y+6,5,4,[220,140,114]); rect(x+7,y+12,5,3,[163,198,179]); rect(x+14,y+12,5,3,[239,195,118]); rect(x+21,y+12,4,3,[243,227,181]); rect(x+7,y+19,2,4,[80,91,74]); rect(x+23,y+19,2,4,[80,91,74]); });
 });
 
 function person(base, hair, shirt, frame, style) {
-  const { put, rect } = base;
-  const legSwing = frame % 2;
-  rect(4,28,16,2,[24,34,37,120]);
-  // Hair silhouette and face: each teammate has a distinct cut and accessory.
-  rect(7,3,10,3,hair); rect(6,5,2,7,hair); rect(16,5,2,6,hair);
-  rect(8,6,8,9,C.skin); rect(6,9,2,3,C.skin); rect(16,9,2,3,C.skin);
-  if (style === 'mina') { rect(5,5,3,13,hair); rect(16,5,3,13,hair); rect(7,2,10,3,[66,61,57]); rect(17,9,3,2,[225,179,80]); }
-  else if (style === 'jules') { rect(8,2,8,3,hair); rect(16,4,4,3,hair); rect(19,5,3,6,[93,184,164]); rect(10,13,2,1,[225,179,80]); }
-  else if (style === 'ash') { rect(6,3,12,4,[77,112,106]); rect(7,2,10,2,[93,184,164]); rect(6,6,2,4,hair); }
-  else { rect(7,2,10,2,[69,75,70]); rect(8,11,1,1,C.ink); rect(15,11,1,1,C.ink); }
-  rect(9,11,1,1,C.ink); rect(14,11,1,1,C.ink); rect(10,14,4,1,[151,86,74]);
-  rect(9,15,6,2,[203,143,108]);
-  rect(6,17,12,9,shirt); rect(4,18,3,7,shirt); rect(17,18,3,7,shirt);
-  rect(7,18,2,2,C.light); rect(15,18,2,2,C.light); rect(11,18,2,7,[225,179,80]);
-  rect(8,25,4,4,[42,54,59]); rect(13,25,4,4,[42,54,59]);
-  if (legSwing) { rect(7,25,4,3,[42,54,59]); rect(14,26,4,3,[42,54,59]); }
-  rect(7,29,5,2,[31,39,43]); rect(13,29,5,2,[31,39,43]);
-  if (frame === 1 || frame === 3) { rect(3,20,3,3,shirt); rect(18,19,3,3,shirt); }
-  else { rect(4,23,3,2,[212,163,126]); rect(17,23,3,2,[212,163,126]); }
+  const { rect } = base;
+  const shade = (color, amount) => color.map((value) => Math.max(0, Math.min(255, value + amount)));
+  const skin = style === 'mina' ? [207,151,110] : style === 'jules' ? [230,178,137] : style === 'ash' ? [211,159,119] : C.skin;
+  const ink = [34,43,39], pants = style === 'ash' ? [72,76,67] : [45,63,65];
+  const swing = frame === 1 ? -1 : frame === 3 ? 1 : 0;
+  // Ground shadow and independently posed trouser legs and shoes.
+  rect(3,30,18,2,[24,34,37,90]);
+  rect(7+swing,24,5,6,ink); rect(13-swing,24,5,6,ink);
+  rect(8+swing,24,3,5,pants); rect(14-swing,24,3,5,shade(pants,12));
+  rect(7+swing,29,5,2,[28,39,39]); rect(13-swing,29,5,2,[28,39,39]);
+  rect(8+swing,29,3,1,[100,110,94]); rect(14-swing,29,3,1,[100,110,94]);
+  // Arms have cuffs and hands, with alternating movement across walk frames.
+  rect(4,17+swing,4,8,ink); rect(16,17-swing,4,8,ink);
+  rect(5,18+swing,3,5,shade(shirt,-12)); rect(16,18-swing,3,5,shade(shirt,-23));
+  rect(5,22+swing,3,1,shade(shirt,30)); rect(16,22-swing,3,1,shade(shirt,20));
+  rect(5,23+swing,3,2,skin); rect(16,23-swing,3,2,shade(skin,-12));
+  // Jacket, seams, shirt collar, tie and employee badge.
+  rect(6,16,12,10,ink); rect(7,17,10,8,shirt);
+  rect(7,18,2,7,shade(shirt,15)); rect(16,18,1,7,shade(shirt,-28));
+  rect(9,17,6,2,[238,229,201]); rect(9,18,2,2,[255,246,218]); rect(13,18,2,2,[255,246,218]);
+  rect(11,19,2,2,style === 'ash' ? [76,113,99] : [171,90,71]); rect(11,21,2,4,style === 'ash' ? [76,113,99] : [171,90,71]);
+  rect(7,22,2,1,shade(shirt,-30)); rect(15,21,2,3,[236,221,185]); rect(15,21,2,1,[167,99,75]);
+  // Neck, outlined face, ears, cheeks and a readable hairstyle in a 24×32 frame.
+  rect(9,14,6,3,shade(skin,-22));
+  if (style === 'mina') { rect(5,4,14,14,ink); rect(6,4,12,13,hair); }
+  else { rect(6,3,12,12,ink); rect(7,3,10,11,hair); }
+  rect(7,8,2,4,shade(skin,-16)); rect(15,8,2,4,shade(skin,-16));
+  rect(8,6,8,9,skin); rect(9,7,6,7,shade(skin,12));
+  rect(8,4,8,4,hair); rect(7,5,3,4,hair); rect(14,5,3,3,hair);
+  rect(8,4,7,1,shade(hair,24)); rect(9,9,2,1,ink); rect(13,9,2,1,ink);
+  rect(9,10,1,1,[255,244,218]); rect(13,10,1,1,[255,244,218]);
+  rect(11,11,2,1,shade(skin,-18)); rect(10,13,4,1,[151,86,74]);
+  if (style === 'mina') { rect(5,6,3,11,hair); rect(16,6,3,11,hair); rect(6,6,1,7,shade(hair,27)); rect(17,10,2,2,[225,179,80]); }
+  else if (style === 'jules') { rect(15,3,4,4,hair); rect(18,4,3,7,[93,184,164]); rect(19,5,1,4,[150,218,191]); }
+  else if (style === 'ash') { rect(6,3,12,3,[77,112,106]); rect(8,2,9,2,[115,161,142]); rect(15,5,4,1,[55,87,81]); }
+  else { rect(7,3,10,2,shade(hair,20)); rect(7,6,5,2,hair); rect(8,5,4,1,shade(hair,35)); }
 }
 for (const [file,hair,shirt] of [['player.png',[54,46,41],[49,124,122]],['mina.png',[42,40,37],[105,157,137]],['jules.png',[66,50,42],[89,139,145]],['ash.png',[85,76,60],[210,160,71]]]) {
   const style = file.replace('.png','');

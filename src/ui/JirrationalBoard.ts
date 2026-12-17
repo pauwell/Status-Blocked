@@ -80,7 +80,7 @@ export class JirrationalBoard {
     this.addText(14, 61, '▸  Board', 7, '#204438', true);
     this.button(13, 79, 49, 12, 'F  Workflow', () => this.actions.workflow(), 0xd3ddd3, '#25483b');
     this.addText(11, 101, `DAY ${this.game.day} / 5`, 7, '#526b5c', true);
-    this.addText(11, 111, `${this.game.time} AP left`, 7, '#526b5c');
+    this.addText(11, 111, this.game.clockLabel, 7, '#526b5c');
     this.addText(11, 177, 'B / ESC', 6, '#526b5c');
     this.addText(11, 186, 'close board', 6, '#526b5c');
     if (this.detail) this.renderDetail(); else this.renderBoard();
@@ -132,7 +132,7 @@ export class JirrationalBoard {
     this.addText(78, 48, `${item.id}  /  ${item.type.toUpperCase()}`, 7, '#587063', true);
     this.addText(78, 60, item.title, 11, '#20362d', true);
     this.rect(222, 81, 286, 15, 0xe2e9df);
-    this.addText(82, 77, `${item.status.toUpperCase()}    ·    OWNER: ${(item.assignee ?? 'unassigned').toUpperCase()}    ·    ${item.remaining.toFixed(1)} / ${item.estimate} EFFORT`, 7, '#244739', true);
+    this.addText(82, 77, `${item.status.toUpperCase()}    ·    OWNER: ${(item.assignee ?? 'unassigned').toUpperCase()}    ·    ${item.remaining.toFixed(1)} / ${item.estimate} EST. HOURS`, 7, '#244739', true);
     const dependency = item.dependencies.filter((id) => this.game.workItems.get(id)?.status !== 'Done');
     const reasons = [...dependency.map((id) => `Waiting for ${id}`), ...item.blockers.filter((entry) => entry.hard).map((entry) => entry.message)];
     this.addText(78, 94, reasons.length ? 'WHY IT IS BLOCKED' : 'NEXT STEP', 7, reasons.length ? '#a64c38' : '#296447', true);

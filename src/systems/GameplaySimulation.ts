@@ -112,7 +112,7 @@ export interface TickReport {
 
 export interface ActionPreview {
   action: string;
-  actionPoints: number;
+  minutes: number;
   available: boolean;
   reason?: string;
 }
@@ -153,8 +153,8 @@ export class GameplaySimulation {
   automationGuard = false;
   automationBudget = 24;
   automationRunsToday = 0;
-  currentActionPoints = 3;
-  readonly actionPointsPerDay = 3;
+  minutesRemaining = 480;
+  readonly minutesPerDay = 480;
   sharedWorkflowImpact = ['Payroll Operations'];
   private lastAutomationSampleSafe = false;
   private lastAutomationSampleTested = false;
@@ -173,8 +173,10 @@ export class GameplaySimulation {
   set morale(value: number) { this.metrics.morale = clamp(value); }
   get processDebt(): number { return this.metrics.processDebt; }
   set processDebt(value: number) { this.metrics.processDebt = clamp(value); }
-  get time(): number { return this.currentActionPoints; }
-  set time(value: number) { this.currentActionPoints = Math.max(0, Math.min(this.actionPointsPerDay, value)); }
+  get clockLabel(): string {
+    const minutes = 9 * 60 + this.minutesPerDay - this.minutesRemaining;
+    return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}`;
+  }
   get docsVerified(): boolean { return !!this.workItems.get('LP-3')?.linkedDocuments.includes('DOC-CURRENT'); }
   get workflowFixed(): boolean { return this.workflow.get('ready-to-progress')?.roles.has('developer') === true && !this.approvalTransitionFields.has('businessValue'); }
   get workflowCopyIsolated(): boolean { return this.workflowIsolated; }
@@ -191,7 +193,7 @@ export class GameplaySimulation {
     this.tick = 0;
     this.ticksPerDay = 8;
     this.ticksRemaining = 8;
-    this.currentActionPoints = this.actionPointsPerDay;
+    this.minutesRemaining = this.minutesPerDay;
     this.metrics = { delivery: 0, quality: 78, morale: 72, processDebt: 18 };
     this.developers.clear(); this.workItems.clear(); this.documents.clear(); this.requests.clear(); this.workflow.clear(); this.sharedWorkflow.clear();
     this.automationAudit.length = 0; this.events.length = 0; this.eventHistory.length = 0; this.completedMilestones.clear();
@@ -229,10 +231,10 @@ export class GameplaySimulation {
     this.log('campaign-reset', 'Day 1 opened with LP-1 through LP-6, three duplicate outage requests and an inspectable blocker on each stalled workstream.');
   }
 
-  previewAction(action: string, actionPoints = 1): ActionPreview {
-    return this.currentActionPoints >= actionPoints
-      ? { action, actionPoints, available: true }
-      : { action, actionPoints, available: false, reason: `Only ${this.currentActionPoints} action point(s) remain today.` };
+  previewAction(action: string, minutes = 15): ActionPreview {
+    return this.phase !== 'End of Day' && this.minutesRemaining >= minutes
+      ? { action, minutes, available: true }
+      : { action, minutes, available: false, reason: `Not enough time remains today. End the workday to continue tomorrow.` };
   }
 
   inspectWorkItem(id: string): WorkItem | undefined { return this.workItems.get(id); }
@@ -245,7 +247,7 @@ export class GameplaySimulation {
 
   setBoardStatusMapped(status: WorkStatus, mapped: boolean): { ok: boolean; reason?: string } {
     if (this.boardColumnStatuses.has(status) === mapped) return { ok: true };
-    if (!this.spendActionPoints(1, `Map ${status} board column`)) return { ok: false, reason: 'No action points remain today.' };
+    if (!this.spendTime(15, `Map ${status} board column`)) return { ok: false, reason: 'Not enough time remains today.' };
     if (mapped) this.boardColumnStatuses.add(status); else this.boardColumnStatuses.delete(status);
     this.log('board-mapping', mapped ? `${status} mapped to a visible board column.` : `${status} is not mapped to a board column; matching work items remain in the project.`);
     return { ok: true };
@@ -265,7 +267,7 @@ export class GameplaySimulation {
     const load = owned.reduce((sum, work) => sum + work.remaining, 0);
     const skillMatch = Object.entries(item.requiredSkills).some(([skill, level]) => (developer.skills[skill as Skill] ?? 0) >= (level ?? 1));
     if (!skillMatch && item.clarity !== 0) return { ok: false, reason: 'No matching skill is available; mark this as exploratory before assigning.' };
-    if (!this.spendActionPoints(1, `Assign ${itemId} to ${developerId}`)) return { ok: false, reason: 'No action points remain today.' };
+    if (!this.spendTime(15, `Assign ${itemId} to ${developerId}`)) return { ok: false, reason: 'Not enough time remains today.' };
     if (item.assignee) this.unassign(item, item.assignee);
     item.assignee = developerId;
     developer.assigned.push(itemId);
@@ -287,7 +289,7 @@ export class GameplaySimulation {
     const item = this.workItems.get(itemId);
     if (!item) return { ok: false, reason: 'Work item was not found.' };
     if (item.assignee === developerId) return { ok: true };
-    if (this.currentActionPoints < 1) return { ok: false, reason: 'No action points remain today.' };
+    if (!this.previewAction('Reassign work').available) return { ok: false, reason: 'Not enough time remains today.' };
     if (item.assignee && item.assignee !== 'lead') {
       const previous = this.developers.get(item.assignee);
       if (previous) {
@@ -307,7 +309,7 @@ export class GameplaySimulation {
 
   fixDeveloperTransitionPermission(): { ok: boolean; reason?: string } {
     if (!this.workflowIsolated && this.sharedWorkflowImpact.length) return { ok: false, reason: `This scheme is shared with ${this.sharedWorkflowImpact.join(', ')}. Clone it for this project before editing.` };
-    if (!this.spendActionPoints(1, 'Fix Ready → In Progress permission')) return { ok: false, reason: 'No action points remain today.' };
+    if (!this.spendTime(15, 'Fix Ready → In Progress permission')) return { ok: false, reason: 'Not enough time remains today.' };
     const transition = this.workflow.get('ready-to-progress');
     transition?.roles.add('developer');
     this.clearBlocker('LP-2', 'permission');
@@ -319,7 +321,7 @@ export class GameplaySimulation {
 
   isolateLaptopWorkflow(): { ok: boolean; reason?: string } {
     if (this.workflowIsolated) return { ok: true };
-    if (!this.spendActionPoints(1, 'Clone shared workflow for laptop project')) return { ok: false, reason: 'No action points remain today.' };
+    if (!this.spendTime(15, 'Clone shared workflow for laptop project')) return { ok: false, reason: 'Not enough time remains today.' };
     const shared = this.workflow.get('ready-to-progress');
     if (shared) this.workflow.set('ready-to-progress', { ...shared, roles: new Set(shared.roles) });
     this.workflowIsolated = true;
@@ -336,7 +338,7 @@ export class GameplaySimulation {
     const item = this.workItems.get('LP-2');
     if (!item) return { ok: false, reason: 'LP-2 was not found.' };
     if (item.dependencies.some((dependencyId) => this.workItems.get(dependencyId)?.status !== 'Done')) return { ok: false, reason: 'The administrator can transition LP-2 only after LP-1 requirements are accepted.' };
-    this.spendActionPoints(1, 'Ask Project Administrator to transition LP-2');
+    this.spendTime(15, 'Ask Project Administrator to transition LP-2');
     this.clearBlocker('LP-2', 'permission');
     item.status = 'In Progress';
     item.history.push(`Day ${this.day}: Project Administrator performed the transition as a one-off workaround.`);
@@ -360,6 +362,15 @@ export class GameplaySimulation {
     if (target === 'In Progress') item.blockers = item.blockers.filter((entry) => !entry.hard);
     item.history.push(`Day ${this.day}, tick ${this.tick}: ${actor.id} transitioned to ${target}.`);
     this.log('transition', `${itemId} moved to ${target} by ${actor.id}.`);
+    if (target === 'Done') {
+      for (const dependent of this.workItems.values()) {
+        if (dependent.status === 'Backlog' && dependent.dependencies.length && dependent.dependencies.every((id) => this.workItems.get(id)?.status === 'Done')) {
+          this.clearBlocker(dependent.id, 'dependency');
+          dependent.status = 'Ready';
+          this.log('dependency-ready', `${dependent.id} dependencies are complete; the item is Ready.`);
+        }
+      }
+    }
     return { ok: true };
   }
 
@@ -369,7 +380,7 @@ export class GameplaySimulation {
     const required = ['employee', 'department', 'laptop type', 'business justification'];
     const missing = required.filter((field) => !fields.includes(field));
     if (missing.length) return { ok: false, reason: `Requirements still need: ${missing.join(', ')}.` };
-    if (!this.spendActionPoints(1, 'Confirm request requirements')) return { ok: false, reason: 'No action points remain today.' };
+    if (!this.spendTime(15, 'Confirm request requirements')) return { ok: false, reason: 'Not enough time remains today.' };
     item.satisfiedCriteria = [...required];
     item.remaining = 0;
     item.clarity = 2;
@@ -395,7 +406,7 @@ export class GameplaySimulation {
     if (!page.readableBy.has(readerId)) return { ok: false, reason: `${readerId} cannot read this page; access must be granted or work reassigned.` };
     if (page.id !== 'DOC-CURRENT') return { ok: false, reason: 'This page is not the current IT Operations source linked from the employee equipment project.' };
     if (item.assignee && item.assignee !== 'lead' && !page.readableBy.has(item.assignee)) return { ok: false, reason: `${item.assignee} cannot read the linked page yet. Grant access or reassign this item.` };
-    if (!item.linkedDocuments.includes(pageId) && !this.spendActionPoints(1, `Link ${pageId} to ${itemId}`)) return { ok: false, reason: 'No action points remain today.' };
+    if (!item.linkedDocuments.includes(pageId) && !this.spendTime(15, `Link ${pageId} to ${itemId}`)) return { ok: false, reason: 'Not enough time remains today.' };
     if (!item.linkedDocuments.includes(pageId)) item.linkedDocuments.push(pageId);
     if (!page.linkedWorkItems.includes(itemId)) page.linkedWorkItems.push(itemId);
     item.satisfiedCriteria = [...new Set([...item.satisfiedCriteria, 'current provisioning guide linked'])];
@@ -413,7 +424,7 @@ export class GameplaySimulation {
     const page = this.documents.get(pageId);
     if (!page) return { ok: false, reason: 'Document was not found.' };
     if (page.readableBy.has(developerId)) return { ok: true };
-    if (!this.spendActionPoints(1, `Grant ${developerId} access to ${pageId}`)) return { ok: false, reason: 'No action points remain today.' };
+    if (!this.spendTime(15, `Grant ${developerId} access to ${pageId}`)) return { ok: false, reason: 'Not enough time remains today.' };
     page.readableBy.add(developerId);
     this.log('access-granted', `${developerId} can now read ${pageId}.`);
     return { ok: true };
@@ -423,7 +434,7 @@ export class GameplaySimulation {
     const page = this.documents.get(pageId);
     if (!page) return { ok: false, reason: 'Document was not found.' };
     if (page.superseded) return { ok: true };
-    if (!this.spendActionPoints(1, `Mark ${pageId} superseded`)) return { ok: false, reason: 'No action points remain today.' };
+    if (!this.spendTime(15, `Mark ${pageId} superseded`)) return { ok: false, reason: 'Not enough time remains today.' };
     page.superseded = true;
     this.metrics.processDebt = clamp(this.metrics.processDebt - 2);
     this.log('document-superseded', `${pageId} marked superseded; search results now distinguish it from the current source.`, { processDebt: -2 });
@@ -439,7 +450,7 @@ export class GameplaySimulation {
 
   removeUnusedBusinessValueField(): { ok: boolean; reason?: string } {
     if (!this.approvalTransitionFields.has('businessValue')) return { ok: true };
-    if (!this.spendActionPoints(1, 'Remove unused Business Value')) return { ok: false, reason: 'No action points remain today.' };
+    if (!this.spendTime(15, 'Remove unused Business Value')) return { ok: false, reason: 'Not enough time remains today.' };
     this.approvalTransitionFields.delete('businessValue');
     this.clearBlocker('LP-4', 'required-field');
     const item = this.workItems.get('LP-4');
@@ -450,7 +461,7 @@ export class GameplaySimulation {
   }
 
   fillBusinessValueWithFiller(): void {
-    if (!this.spendActionPoints(1, 'Populate Business Value')) return;
+    if (!this.spendTime(15, 'Populate Business Value')) return;
     this.clearBlocker('LP-4', 'required-field');
     this.approvalTransitionFields.add('businessValue');
     this.metrics.quality = clamp(this.metrics.quality - 3);
@@ -490,7 +501,7 @@ export class GameplaySimulation {
   triageDuplicateRequests(parentId = 'HD-421'): { ok: boolean; reason?: string } {
     const parent = this.requests.get(parentId);
     if (!parent) return { ok: false, reason: 'Parent request was not found.' };
-    if (!this.spendActionPoints(1, 'Link duplicate requests and send requester update')) return { ok: false, reason: 'No action points remain today.' };
+    if (!this.spendTime(15, 'Link duplicate requests and send requester update')) return { ok: false, reason: 'Not enough time remains today.' };
     const duplicates = [...this.requests.values()].filter((request) => request.category === parent.category && request.id !== parent.id && !request.parentId);
     for (const duplicate of duplicates) {
       duplicate.parentId = parent.id;
@@ -511,7 +522,7 @@ export class GameplaySimulation {
   closeRequestWithoutResolution(id: string): { ok: boolean; reason?: string } {
     const request = this.requests.get(id);
     if (!request) return { ok: false, reason: 'Service request was not found.' };
-    if (!this.spendActionPoints(1, `Close ${id} without resolving`)) return { ok: false, reason: 'No action points remain today.' };
+    if (!this.spendTime(15, `Close ${id} without resolving`)) return { ok: false, reason: 'Not enough time remains today.' };
     request.status = 'Closed';
     this.metrics.quality = clamp(this.metrics.quality - 12);
     this.metrics.morale = clamp(this.metrics.morale - 8);
@@ -523,7 +534,7 @@ export class GameplaySimulation {
     const request = this.requests.get(requestId);
     const item = this.workItems.get(itemId);
     if (!request || !item) return { ok: false, reason: 'Request or work item was not found.' };
-    if (!this.spendActionPoints(1, `Link ${requestId} to ${itemId}`)) return { ok: false, reason: 'No action points remain today.' };
+    if (!this.spendTime(15, `Link ${requestId} to ${itemId}`)) return { ok: false, reason: 'Not enough time remains today.' };
     request.linkedWorkItem = itemId;
     request.internalNotes.push(`Linked to ${itemId} for resolution tracking.`);
     this.log('request-linked-to-work', `${requestId} linked to ${itemId}.`);
@@ -534,7 +545,7 @@ export class GameplaySimulation {
     const request = this.requests.get(requestId);
     if (!request) return { ok: false, reason: 'Service request was not found.' };
     if (!request.linkedWorkItem || this.workItems.get(request.linkedWorkItem)?.status !== 'Done') return { ok: false, reason: 'The linked underlying work is not Done; a response does not resolve the request.' };
-    if (!this.spendActionPoints(1, `Resolve ${requestId}`)) return { ok: false, reason: 'No action points remain today.' };
+    if (!this.spendTime(15, `Resolve ${requestId}`)) return { ok: false, reason: 'Not enough time remains today.' };
     request.status = 'Resolved';
     request.customerMessages.push('The underlying issue is resolved. Please reply if you still need help.');
     request.responded = true;
@@ -556,7 +567,7 @@ export class GameplaySimulation {
   }
 
   configureAutomationGuard(enabled: boolean): void {
-    if (!this.spendActionPoints(1, 'Change automation guard')) return;
+    if (!this.spendTime(15, 'Change automation guard')) return;
     this.automationGuard = enabled;
     this.lastAutomationSampleTested = false;
     this.lastAutomationSampleSafe = false;
@@ -567,7 +578,7 @@ export class GameplaySimulation {
 
   enableConfirmationAutomation(): { ok: boolean; reason?: string } {
     if (!this.lastAutomationSampleTested) return { ok: false, reason: 'Run a dry-run on a small sample before enabling this rule.' };
-    if (!this.spendActionPoints(1, 'Enable confirmation automation')) return { ok: false, reason: 'No action points remain today.' };
+    if (!this.spendTime(15, 'Enable confirmation automation')) return { ok: false, reason: 'Not enough time remains today.' };
     if (!this.lastAutomationSampleSafe) {
       this.metrics.quality = clamp(this.metrics.quality - 6);
       this.metrics.processDebt = clamp(this.metrics.processDebt + 12);
@@ -620,9 +631,10 @@ export class GameplaySimulation {
     this.log('unverified-ai-action', 'A plausible but unsupported delivery-location assumption was accepted; verification remains recoverable.', { quality: -8, processDebt: 8 });
   }
 
-  advanceWorkTick(): TickReport {
+  advanceWorkTick(advanceClock = true): TickReport {
     if (this.ticksRemaining <= 0) return { tick: this.tick, progress: [], events: [], automations: [] };
     if (this.phase === 'End of Day') return { tick: this.tick, progress: [], events: [], automations: [] };
+    if (advanceClock) this.minutesRemaining = Math.max(0, (this.ticksRemaining - 1) * 60);
     this.phase = 'Work Period';
     this.tick += 1;
     this.ticksRemaining -= 1;
@@ -663,7 +675,6 @@ export class GameplaySimulation {
 
     this.runScheduledAutomation();
     this.advanceServiceDeskClocks();
-    if (this.ticksRemaining === 0) this.evaluateDayEnd();
     return { tick: this.tick, progress, events: this.events.slice(startEventCount), automations: this.automationAudit.slice(startAuditCount) };
   }
 
@@ -689,7 +700,7 @@ export class GameplaySimulation {
     this.day += 1;
     this.phase = 'Morning Triage';
     this.ticksRemaining = this.ticksPerDay;
-    this.currentActionPoints = this.actionPointsPerDay;
+    this.minutesRemaining = this.minutesPerDay;
     this.automationRunsToday = 0;
     this.reportShown = false;
     this.lastAutomationSampleSafe = false; this.lastAutomationSampleTested = false;
@@ -702,7 +713,7 @@ export class GameplaySimulation {
 
   serialize(): string {
     return JSON.stringify({
-      day: this.day, phase: this.phase, tick: this.tick, ticksPerDay: this.ticksPerDay, ticksRemaining: this.ticksRemaining, currentActionPoints: this.currentActionPoints, metrics: this.metrics,
+      day: this.day, phase: this.phase, tick: this.tick, ticksPerDay: this.ticksPerDay, ticksRemaining: this.ticksRemaining, minutesRemaining: this.minutesRemaining, metrics: this.metrics,
       developers: [...this.developers.values()].map((developer) => ({ ...developer, access: [...developer.access] })),
       workItems: [...this.workItems.values()],
       documents: [...this.documents.values()].map((page) => ({ ...page, readableBy: [...page.readableBy] })),
@@ -720,7 +731,7 @@ export class GameplaySimulation {
 
   restore(serialized: string): void {
     const saved = JSON.parse(serialized) as {
-      day: number; phase: CampaignPhase; tick: number; ticksPerDay: number; ticksRemaining: number; currentActionPoints: number; metrics: GameMetrics;
+      day: number; phase: CampaignPhase; tick: number; ticksPerDay: number; ticksRemaining: number; minutesRemaining?: number; metrics: GameMetrics;
       developers: Array<Omit<Developer, 'access'> & { access: string[] }>;
       workItems: WorkItem[]; documents: Array<Omit<KnowledgePage, 'readableBy'> & { readableBy: Array<DeveloperId | 'lead'> }>;
       requests: ServiceRequest[]; workflow: Array<[string, Omit<WorkflowTransition, 'roles' | 'requiredFields'> & { roles: string[]; requiredFields: string[] }]>;
@@ -730,7 +741,8 @@ export class GameplaySimulation {
       automationRunsToday: number; lastAutomationSampleSafe: boolean; lastAutomationSampleTested?: boolean; acceptedRequirements: boolean; rovoVerifiedValue?: boolean; reportShown?: boolean;
     };
     this.day = saved.day; this.phase = saved.phase; this.tick = saved.tick; this.ticksPerDay = saved.ticksPerDay; this.ticksRemaining = saved.ticksRemaining; this.metrics = saved.metrics;
-    this.currentActionPoints = saved.currentActionPoints ?? this.actionPointsPerDay;
+    // Older saves used an independent action-point budget; retain their work-clock position.
+    this.minutesRemaining = Math.max(0, Math.min(this.minutesPerDay, saved.minutesRemaining ?? saved.ticksRemaining * 60));
     this.developers.clear(); saved.developers.forEach((developer) => this.developers.set(developer.id, { ...developer, access: new Set(developer.access) }));
     this.workItems.clear(); saved.workItems.forEach((item) => this.workItems.set(item.id, item));
     this.documents.clear(); saved.documents.forEach((page) => this.documents.set(page.id, { ...page, readableBy: new Set(page.readableBy) }));
@@ -790,11 +802,13 @@ export class GameplaySimulation {
     if (item && !hasBlocker(item, value.code)) item.blockers.push(value);
   }
 
-  private spendActionPoints(amount: number, action: string): boolean {
-    if (this.currentActionPoints < amount) return false;
+  private spendTime(minutes: number, action: string): boolean {
+    if (!this.previewAction(action, minutes).available) return false;
     if (this.phase === 'Morning Triage') this.phase = 'Planning';
-    this.currentActionPoints -= amount;
-    this.log('action-cost', `${action} consumed ${amount} action point(s); ${this.currentActionPoints} remain.`);
+    this.minutesRemaining -= minutes;
+    this.log('time-spent', `${action} took ${minutes} minutes; the time is ${this.clockLabel}.`);
+    // Work and service clocks advance whenever the office clock crosses an hour.
+    while (this.ticksRemaining > Math.ceil(this.minutesRemaining / 60)) this.advanceWorkTick(false);
     return true;
   }
 
