@@ -2,6 +2,10 @@
 
 A browser-first pixel-art office-management puzzle about a one-button laptop-request portal and five systems that have opinions about it.
 
+## Game design reference
+
+The canonical [Game Design Document](docs/game-design-document.md) defines all player tasks, campaign systems, art direction, humor, acceptance criteria, and update rules. Future gameplay or content changes must update this document when necessary.
+
 ## Run locally
 
 - Install dependencies with `npm install`.
