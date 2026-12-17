@@ -1,7 +1,7 @@
 # Status: Blocked — Game Design Document
 
 **Document status:** Canonical future-reference specification  
-**Document version:** 1.0  
+**Document version:** 1.6
 **Game version:** 0.1.0  
 **Last updated:** 2026-12-17  
 **Primary platform:** Desktop and laptop browsers  
@@ -113,6 +113,7 @@ The player may:
 - Advance through the remaining day.
 - Resume the office between actions.
 - Open a day report and continue to the next of five campaign days.
+- Open the in-game work portal with **P** to reach project, knowledge, service, automation and assistant systems without walking to their office terminals.
 
 Configuration and work-in-progress persist across days. Time is not reset to undo a player choice.
 
@@ -580,13 +581,15 @@ Character portraits should match office sprite colors and facial silhouettes. Id
 
 The UI combines compact application chrome with warm notebook/office surfaces:
 
-- Jirrational: muted green shell, white cards, strong status labels.
-- Quest log: square-edged cream parchment, deep green header, gold trim, ruled checklist, and a compact Q-key journal toggle.
-- Puzzle panels: dark overlay, light dialogue sheet, clear eyebrow and actions.
+- Jirrational: navy application header, light navigation and cards, blue focus/selection, and strong status labels.
+- Main menu, options, pause/day reports, quest log and dialogue panels share the portal's navy, blue, white and neutral-gray application palette. Green is reserved for success semantics and the office environment, not general menu chrome.
+- Quest log: light card surface, navy text, blue objective/action treatment, ruled checklist, and a compact Q-key journal toggle.
+- Puzzle panels: navy-tinted overlay, white dialogue sheet, clear eyebrow and blue primary action.
 - Day report: metric summary, unresolved items, and ending headline.
 - Pause: a calm translucent system panel rather than a loud red menu.
+- Work portal: a restrained Atlassian-inspired application shell with an app switcher, project navigation, searchable issue/document views, and compact app-specific tools. Use original fictional branding, names, icons and copy; do not reproduce external logos or assets.
 
-UI text uses Segoe UI / Arial with resolution 4 in the Phaser canvas. Any future UI must remain readable at 75–200% window scaling and in fullscreen.
+UI text uses Segoe UI / Arial with resolution 4 in the Phaser canvas. Portal content uses fluid typography that grows on wide displays. All menus must remain readable at 75–200% window scaling and in fullscreen.
 
 ### 6.5 Visual sketch — Jirrational board
 
@@ -717,6 +720,7 @@ Required support:
 - click the shaded area outside a primary dialog to dismiss it;
 - no action that requires precise character movement alone;
 - station click targets for all major office destinations;
+- a keyboard-accessible portal app switcher and direct app navigation, opened with **P** and closed with **Escape**;
 - clear proximity text before interaction;
 - no required timed choice.
 
@@ -759,6 +763,8 @@ Before post-vertical-slice release:
 - `src/systems/SaveSystem.ts`: local save and tutorial persistence.
 - `src/systems/WorkerAdvice.ts`: deterministic worker clues.
 - `src/ui/`: reusable board, dialogue, portraits, quest log and tutorial UI.
+- `src/ui/AtlassianPortal.ts`: responsive in-game app hub. It presents only the project-specific Jirrational, ConFlooence, HELP.ME, AutoMAYhem and RovoLution workflows; simulation methods remain authoritative for all state changes.
+- `src/ui/UiTheme.ts`: shared navy/blue/neutral palette for Phaser menus and dialogs.
 - `public/assets/`: generated original PNG content.
 - `scripts/generate-assets.mjs`: sprite and tileset generation.
 
@@ -811,6 +817,10 @@ Before a gameplay update can be considered complete:
 10. Keyboard and mouse paths both function.
 11. Documentation includes new assets, labels, and accessibility behavior.
 12. A production build passes TypeScript and Vite compilation.
+13. The portal exposes the existing six work items, source provenance and access, workflow repair, service request clocks, guarded automation and Rovo source verification without bypassing simulation rules.
+14. Colleague dialogue remains available as the human interaction path; portal access must not silently assign, start, accept or complete developer-owned work.
+15. Main menu, options, pause/day reports, quest log, board and dialogue panels share the portal-style neutral/blue application palette; green is not used as generic menu chrome.
+16. Portal text scales with the game shell and remains readable at default and 200% display scales.
 
 ### 11.1 Testing scenarios
 
@@ -836,10 +846,27 @@ Future updates must test at least:
 - day end and day 1→5 progression;
 - final endings and metric thresholds;
 - 75–200% display scaling.
+- Portal open/close and app-switcher navigation by mouse and keyboard; Jira issue detail and workflow; ConFlooence stale/current/wrong-audience and access cases; service desk clocks and duplicate triage; automation dry-run/enable; Rovo verification; portal actions at 75–200% display scaling.
+- Visual coherence and text legibility for title/options/pause/dialogue/quest menus and portal at 75%, 100%, and 200% display scales.
 
 ---
 
-## 12. Scope boundaries
+## 12. Focused work portal
+
+The office terminals are also reachable from a single in-game Atlazian-inspired portal, opened with **P** or the portal control. The portal reduces navigation friction but does not remove the office's human conversations or change campaign rules.
+
+### Apps and responsibilities
+
+- **Jirrational (Jira-like):** project dashboard, status-grouped board, searchable issue list and issue details for LP-1 through LP-6; blocker/dependency/source/acceptance/history visibility; workflow clone, transition permission, approval-field repair, visible status mapping and documented shortcuts. Assigning, starting and reviewing teammate work still routes to that teammate's conversation.
+- **ConFlooence (Confluence-like):** searchable document library, provenance/audience/access metadata, current-page detail, links to LP-1/LP-3, requirement confirmation, Mina access grant and stale-page supersession. Invalid sources remain inspectable but cannot satisfy routing requirements.
+- **HELP.ME Desk:** all HD-421–HD-423 requests, independent response and resolution clocks, parent/duplicate history, requester updates, work links and resolution gates, plus the explicit poor premature-close action.
+- **AutoMAYhem:** starter rule, loop guard, bounded dry-run, enable gating, daily budget and audit history.
+- **RovoLution:** source-aware answer, confidence/access/citation status, explicit verification and recoverable unsupported-claim shortcut.
+- **People:** Mina, Jules and Ash remain reachable through their existing dialogue; the portal offers direct conversation links rather than replacing those conversations.
+
+The portal is a project-specific interface, not a general-purpose tracker or knowledge platform. It uses original Status: Blocked app names and artwork with a familiar, restrained application-shell layout. Every state-changing action calls `GameplaySimulation`; time costs, dependencies, permissions, acceptance evidence, source validation, service timers, automation safety, metrics and save behavior remain unchanged. The portal refreshes from the shared campaign after actions and persists the campaign using the existing save path.
+
+## 13. Scope boundaries
 
 ### 12.1 Included in the vertical slice
 
@@ -863,7 +890,7 @@ Future updates must test at least:
 - inventory or character leveling;
 - combat or abstract puzzle mechanics unrelated to work;
 - procedural full campaigns;
-- a general-purpose Jira/Confluence clone;
+- a general-purpose Jira/Confluence clone beyond the project-specific portal apps listed above;
 - real corporate branding;
 - voice acting;
 - monetization;
@@ -874,7 +901,7 @@ New scope outside this list is allowed only after a GDD update and acceptance cr
 
 ---
 
-## 13. Changelog and update process
+## 14. Changelog and update process
 
 ### Update workflow
 
@@ -896,3 +923,5 @@ Every AI or human update must:
 | 1.2 | 2026-12-17 | Restyled the quest log to match the game’s parchment, green-and-gold interface; corrected audio initialization/effect status notes and documented dialog backdrop dismissal. |
 | 1.3 | 2026-12-17 | Replaced the initial sound pass with a named cue API, a slower arranged and reverberant lobby loop, complete interface/world feedback coverage, and a quieter oak-floor/carpet tileset; rewrote the audio and floor art direction. |
 | 1.4 | 2026-12-17 | Added persistent separate music/effects volume controls, slightly raised default music level, and improved options, tutorial, modal and title-screen spacing. |
+| 1.5 | 2026-12-17 | Added a focused Atlazian-inspired in-game portal app shell to reach the six-ticket Jira-like project, ConFlooence source workflow, HELP.ME service desk, AutoMAYhem, and RovoLution without office-terminal travel. Existing simulation gates and colleague conversations remain authoritative; added portal accessibility and coverage criteria. |
+| 1.6 | 2026-12-17 | Unified game menus, board and dialogue panels with the portal's navy/blue/neutral UI palette; removed green as generic menu chrome and introduced fluid, larger portal typography for wide displays. |

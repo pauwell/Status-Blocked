@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { PortraitAnimation } from './PortraitAnimation';
 import { audioManager } from '../systems/AudioManager';
+import { UI_COLORS } from './UiTheme';
 
 export interface WorkerChoice {
   label: string;
@@ -31,36 +32,36 @@ export class WorkerDialogue {
   ) {
     scene.input.setDefaultCursor('default');
     this.container = scene.add.container(0, 0).setDepth(3000);
-    const shade = scene.add.rectangle(192, 108, 384, 216, 0x182122, 0.38).setInteractive({ useHandCursor: true });
-    const shadow = scene.add.rectangle(157, 152, 294, 116, 0x182122, 0.45);
-    const panel = scene.add.rectangle(154, 148, 292, 116, 0xf5f0e2).setStrokeStyle(2, 0x38483f);
+    const shade = scene.add.rectangle(192, 108, 384, 216, UI_COLORS.backdrop, 0.58).setInteractive({ useHandCursor: true });
+    const shadow = scene.add.rectangle(157, 152, 294, 116, UI_COLORS.backdrop, 0.35);
+    const panel = scene.add.rectangle(154, 148, 292, 116, UI_COLORS.surface).setStrokeStyle(2, UI_COLORS.border);
     shade.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
       const bounds = panel.getBounds();
       if (pointer.worldX < bounds.left || pointer.worldX > bounds.right || pointer.worldY < bounds.top || pointer.worldY > bounds.bottom) this.close();
     });
-    const accent = scene.add.rectangle(11, 148, 5, 112, 0xc57949);
+    const accent = scene.add.rectangle(11, 148, 5, 112, UI_COLORS.blue);
     const speaker = scene.add.text(23, 96, `${name.toUpperCase()}  /  ${role.toUpperCase()}`, {
-      fontFamily: 'Segoe UI, Arial, sans-serif', fontSize: '7px', fontStyle: 'bold', color: '#8a4d32', resolution: 4,
+      fontFamily: 'Segoe UI, Arial, sans-serif', fontSize: '7px', fontStyle: 'bold', color: '#1868db', resolution: 4,
     });
     const speech = scene.add.text(23, 108, line, {
-      fontFamily: 'Segoe UI, Arial, sans-serif', fontSize: '8px', color: '#26372e', lineSpacing: 1,
+      fontFamily: 'Segoe UI, Arial, sans-serif', fontSize: '8px', color: '#172b4d', lineSpacing: 1,
       wordWrap: { width: 250 }, resolution: 4,
     });
-    const rule = scene.add.rectangle(153, 146, 270, 1, 0xc5c7ae);
+    const rule = scene.add.rectangle(153, 146, 270, 1, UI_COLORS.border);
     this.indicator = scene.add.text(24, 194, '', {
-      fontFamily: 'Segoe UI, Arial, sans-serif', fontSize: '6px', color: '#4b5c50', resolution: 4,
+      fontFamily: 'Segoe UI, Arial, sans-serif', fontSize: '6px', color: '#626f86', resolution: 4,
     });
     this.portrait = scene.add.sprite(384, 216, portraitKey, 0).setOrigin(1, 1).setScale(1.35);
     const close = scene.add.text(278, 96, '× CLOSE', {
-      fontFamily: 'Segoe UI, Arial, sans-serif', fontSize: '7px', fontStyle: 'bold', color: '#8a4d32', resolution: 4,
+      fontFamily: 'Segoe UI, Arial, sans-serif', fontSize: '7px', fontStyle: 'bold', color: '#626f86', resolution: 4,
     }).setOrigin(0.5).setInteractive({ useHandCursor: true });
     close.on('pointerdown', () => this.close());
     this.container.add([shade, shadow, panel, accent, speaker, speech, rule, this.indicator, close, this.portrait]);
     for (let index = 0; index < this.pageSize; index++) {
       const y = 155 + index * 14;
-      const background = scene.add.rectangle(153, y, 264, 12, 0xe7e1d1).setInteractive({ useHandCursor: true });
+      const background = scene.add.rectangle(153, y, 264, 12, UI_COLORS.neutral).setInteractive({ useHandCursor: true });
       const label = scene.add.text(26, y, '', {
-        fontFamily: 'Segoe UI, Arial, sans-serif', fontSize: '7px', fontStyle: 'bold', color: '#293c31', resolution: 4,
+        fontFamily: 'Segoe UI, Arial, sans-serif', fontSize: '7px', fontStyle: 'bold', color: '#172b4d', resolution: 4,
       }).setOrigin(0, 0.5);
       background.on('pointerover', () => { this.selected = this.pageStart + index; this.renderChoices(); });
       background.on('pointerdown', () => this.choose(this.pageStart + index));
@@ -118,8 +119,8 @@ export class WorkerDialogue {
       if (!choice) { row.background.disableInteractive(); return; }
       if (!row.background.input?.enabled) row.background.setInteractive({ useHandCursor: true });
       const highlighted = start + index === this.selected;
-      row.background.setFillStyle(highlighted ? 0x385c4c : 0xe7e1d1);
-      row.label.setColor(highlighted ? '#fffaf0' : choice.tone === 'bad' ? '#8a4d32' : '#293c31');
+      row.background.setFillStyle(highlighted ? UI_COLORS.blue : UI_COLORS.neutral);
+      row.label.setColor(highlighted ? '#ffffff' : choice.tone === 'bad' ? '#ae2e24' : '#172b4d');
       row.label.setText(`${index + 1}. ${choice.label}`);
     });
     const page = Math.floor(start / this.pageSize) + 1;

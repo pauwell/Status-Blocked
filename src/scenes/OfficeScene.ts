@@ -6,6 +6,8 @@ import { WorkerDialogue } from '../ui/WorkerDialogue';
 import { getWorkerAdvice } from '../systems/WorkerAdvice';
 import { QuestLog } from '../ui/QuestLog';
 import { JirrationalBoard } from '../ui/JirrationalBoard';
+import { AtlassianPortal } from '../ui/AtlassianPortal';
+import { UI_COLORS } from '../ui/UiTheme';
 import { nextStep, type GuidanceTarget } from '../systems/Guidance';
 import type { WorkItem } from '../systems/GameplaySimulation';
 import { audioManager } from '../systems/AudioManager';
@@ -39,6 +41,7 @@ export class OfficeScene extends Phaser.Scene {
   private workerKeyHandler?: (event: KeyboardEvent) => void;
   private questLog?: QuestLog;
   private board?: JirrationalBoard;
+  private portalHub?: AtlassianPortal;
   private boardKeyHandler?: (event: KeyboardEvent) => void;
   private objectiveMarker?: Phaser.GameObjects.Image;
   private objectiveLabel?: Phaser.GameObjects.Text;
@@ -65,6 +68,8 @@ export class OfficeScene extends Phaser.Scene {
       this.dismissBoard();
       this.questLog?.destroy();
       this.questLog = undefined;
+      this.portalHub?.destroy();
+      this.portalHub = undefined;
       if (this.tutorialKeyHandler) window.removeEventListener('keydown', this.tutorialKeyHandler, true);
       this.tutorialKeyHandler = undefined;
       this.tutorialDialogue?.destroy();
@@ -103,9 +108,20 @@ export class OfficeScene extends Phaser.Scene {
     if (shell) this.questLog = new QuestLog(campaign, shell, (open) => {
       this.modalOpen = open;
       if (open) this.player.setVelocity(0);
-    }, () => this.openBoard());
+    }, () => this.openBoard(), () => this.portalHub?.open());
+    if (shell) this.portalHub = new AtlassianPortal(campaign, shell, {
+      onOpenChange: (open) => {
+        this.questLog?.setVisible(!open);
+        this.modalOpen = open;
+        if (open) this.player.setVelocity(0);
+      },
+      talk: (person) => this.openEmployee(person),
+      openDayControls: () => this.openPause(),
+      persist: () => { SaveSystem.save(campaign); this.refreshHud(); this.updateWayfinding(); },
+    });
     this.input.keyboard?.on('keydown', (event: KeyboardEvent) => {
       if (this.tutorialDialogue || this.workerDialogue) return;
+      if (event.key.toLowerCase() === 'p' && !this.modalOpen) this.portalHub?.open();
       if (!this.modalOpen && (event.key.toLowerCase() === 'e' || event.code === 'Space') && this.nearby) {
         audioManager.playSfx('terminal');
         this.nearby.action();
@@ -354,10 +370,10 @@ export class OfficeScene extends Phaser.Scene {
     this.showTutorialDialogue([
       { title: 'Welcome to Atlazian', text: 'I’m Brovo. We have five working days to launch a laptop-request portal that employees can actually use.' },
       { title: 'Your job as project lead', text: 'Clarify the request, unblock the tools, assign the team and make time for testing. You don’t write the code yourself.' },
-      { title: 'The Jirrational board', text: 'The board is our map of project work. Its cards show each ticket, status, owner and any blocker.' },
-      { title: 'Where to find the board', text: 'Press B, click BOARD at the bottom, or use the monitor marked BOARD in the upper middle of the office.' },
+      { title: 'The Jirrational board', text: 'The board is our map of project work. Its cards show each ticket, status, owner and any blocker. Press P for the work portal, or B for the compact board.' },
+      { title: 'One portal, all the systems', text: 'P opens Jirrational, ConFlooence, HELP.ME Desk, AutoMAYhem and RovoLution in one place. You can still use the office terminals.' },
       { title: 'Read a ticket', text: 'Open a card to see what is blocked and where to go next. Board → Workflow lets you inspect permissions and fields.' },
-      { title: 'Explore the office', text: 'Move with WASD or arrows. Press E or Space near a desk or monitor, or click it. The gold marker points to the next step.' },
+      { title: 'Explore the office', text: 'Move with WASD or arrows. Press E or Space near a desk or monitor, or click it. Use the portal for systems; talk to Mina, Jules and Ash for human work.' },
       { title: 'Get work moving', text: 'Assign an unblocked task, then start it. Developers progress each hour as you make changes or advance time from the pause menu.' },
       { title: 'Time and help', text: 'Changes take 15 minutes; inspection is free. Open the notebook or press Q for your quest log. Esc lets you advance time or start the next day.' },
       { title: 'First: meet Mina', text: 'Find Mina at the upper-left desk and ask for help. Press T any time to hear my current guidance again.' },
@@ -374,11 +390,11 @@ export class OfficeScene extends Phaser.Scene {
   private showTutorialStep(replay = false): void {
     const steps: Record<number, TutorialPage> = {
       1: { title: 'First: meet Mina', text: 'Find Mina at the upper-left desk. Walk up and press E, or click her desk.' },
-      2: { title: 'Follow the blocker', text: 'Mina needs clear requirements. Check ConFlooence for the current employee equipment guide.' },
-      3: { title: 'A workflow with opinions', text: 'Visit Jirrational. Inspect the shared workflow, fix the permission and remove the unused field.' },
+      2: { title: 'Follow the blocker', text: 'Mina needs clear requirements. Open ConFlooence in the work portal (P) and find the current employee equipment guide.' },
+      3: { title: 'A workflow with opinions', text: 'Open Jirrational from the work portal (P). Inspect the shared workflow, fix the permission and remove the unused field.' },
       4: { title: 'Give Jules the form', text: 'Speak to Jules and assign the form once its dependencies are ready. Each assignment takes 15 minutes.' },
-      5: { title: 'Trust, but verify', text: 'Ask RovoLution for a summary. Check the cited guide before accepting any confident claims.' },
-      6: { title: 'You have the basics', text: 'Check the board with B and your quest log with Q. Use Esc to advance time, review the day, or open display options.' },
+      5: { title: 'Trust, but verify', text: 'Open RovoLution from the work portal (P). Check its cited guide before trusting any confident claims.' },
+      6: { title: 'You have the basics', text: 'Use P for every project system, B for the compact board and Q for your quest log. Talk to colleagues for assigning, starting and reviewing their work.' },
     };
     const step = Math.max(1, Math.min(6, this.tutorialStep));
     if (!replay && (this.tutorialStep < 1 || step <= this.lastTutorialStep || step === 6)) return;
@@ -436,17 +452,16 @@ export class OfficeScene extends Phaser.Scene {
     audioManager.playSfx(report ? 'dayReport' : failed ? 'blocked' : completed ? 'confirm' : 'panelOpen');
     this.clearPanel(); this.modalOpen = true; this.player.setVelocity(0);
     this.questLog?.setVisible(false);
-    const jira = /JIRRATIONAL|WORKFLOW|TRANSITION|PERMISSION|FIELD REMOVED|COLUMN MAPPED|BOARD SETTINGS|SHARED WORKFLOW|ONE-OFF WORKAROUND/i.test(`${title} ${eyebrow}`);
-    const veil = this.add.rectangle(192, 108, 384, 216, 0x192521, 0.94).setInteractive({ useHandCursor: true }).setDepth(MODAL_DEPTH);
-    const bg = this.add.rectangle(192, 108, 362, 176, jira ? 0xf2f3ef : 0xf3efe1, 1).setStrokeStyle(1, jira ? 0x94a99c : 0x879485).setDepth(MODAL_DEPTH + 1);
+    const veil = this.add.rectangle(192, 108, 384, 216, UI_COLORS.backdrop, 0.78).setInteractive({ useHandCursor: true }).setDepth(MODAL_DEPTH);
+    const bg = this.add.rectangle(192, 108, 362, 176, UI_COLORS.surface, 1).setStrokeStyle(1, UI_COLORS.border).setDepth(MODAL_DEPTH + 1);
     veil.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
       const bounds = bg.getBounds();
       if (pointer.worldX < bounds.left || pointer.worldX > bounds.right || pointer.worldY < bounds.top || pointer.worldY > bounds.bottom) this.closePanel();
     });
-    const head = this.add.rectangle(192, 39, 360, 36, jira ? 0x284f48 : 0x34493e).setDepth(MODAL_DEPTH + 2);
-    const tag = this.addText(22, 23, eyebrow.toUpperCase(), { fontSize: '8px', color: '#e5c08b', letterSpacing: 1 }).setDepth(MODAL_DEPTH + 3);
-    const titleText = this.addText(22, 37, title, { fontSize: '13px', color: '#fffaf0', fontStyle: 'bold' }).setDepth(MODAL_DEPTH + 3);
-    const bodyText = this.addText(22, 62, body, { fontSize: '7px', color: '#33443a', lineSpacing: 0, maxLines: 8, fixedWidth: 330, fixedHeight: 62, wordWrap: { width: 330 } }).setDepth(MODAL_DEPTH + 3);
+    const head = this.add.rectangle(192, 39, 360, 36, UI_COLORS.navy).setDepth(MODAL_DEPTH + 2);
+    const tag = this.addText(22, 23, eyebrow.toUpperCase(), { fontSize: '8px', color: '#bfdbfe', letterSpacing: 1 }).setDepth(MODAL_DEPTH + 3);
+    const titleText = this.addText(22, 37, title, { fontSize: '13px', color: '#ffffff', fontStyle: 'bold' }).setDepth(MODAL_DEPTH + 3);
+    const bodyText = this.addText(22, 62, body, { fontSize: '7px', color: '#172b4d', lineSpacing: 0, maxLines: 8, fixedWidth: 330, fixedHeight: 62, wordWrap: { width: 330 } }).setDepth(MODAL_DEPTH + 3);
     const maxRows = 5;
     const buttonTop = 128;
     const safeSpacing = 14;
@@ -454,21 +469,21 @@ export class OfficeScene extends Phaser.Scene {
     const buttons: Phaser.GameObjects.Rectangle[] = [];
     choices.slice(0, maxRows).forEach((choice, index) => {
       const y = buttonTop + index * safeSpacing;
-      const color = choice.tone === 'good' ? (jira ? 0x396b58 : 0x466653) : choice.tone === 'bad' ? 0x9a5c4a : (jira ? 0xdfe7de : 0xdedbc9);
-      const labelColor = choice.tone === 'good' || choice.tone === 'bad' ? '#fffaf0' : '#293c31';
-      const rect = this.add.rectangle(192, y, 324, 12, color).setStrokeStyle(1, 0xb9c0ab).setInteractive({ useHandCursor: true }).setDepth(MODAL_DEPTH + 2);
+      const color = choice.tone === 'good' ? UI_COLORS.blue : choice.tone === 'bad' ? UI_COLORS.danger : UI_COLORS.neutral;
+      const labelColor = choice.tone === 'good' || choice.tone === 'bad' ? '#ffffff' : '#172b4d';
+      const rect = this.add.rectangle(192, y, 324, 12, color).setStrokeStyle(1, UI_COLORS.borderStrong).setInteractive({ useHandCursor: true }).setDepth(MODAL_DEPTH + 2);
       const visibleLabel = choice.label.length > 88 ? `${choice.label.slice(0, 85).trimEnd()}…` : choice.label;
       const label = this.addText(36, y - 5, `${index + 1}. ${visibleLabel}`, { fontFamily: 'Arial, sans-serif', fontSize: choice.label.length > 58 ? '7px' : '8px', color: labelColor, fontStyle: 'bold', fixedWidth: 306 }).setDepth(MODAL_DEPTH + 3);
       buttons.push(rect);
-      rect.on('pointerover', () => { selected = index; buttons.forEach((button, i) => button.setStrokeStyle(i === selected ? 2 : 1, i === selected ? 0xc38550 : 0xb9c0ab)); rect.setFillStyle(choice.tone === 'good' ? 0x5b8067 : choice.tone === 'bad' ? 0xb4715b : 0xcacdb8); });
+      rect.on('pointerover', () => { selected = index; buttons.forEach((button, i) => button.setStrokeStyle(i === selected ? 2 : 1, i === selected ? UI_COLORS.blue : UI_COLORS.borderStrong)); rect.setFillStyle(choice.tone === 'good' ? UI_COLORS.blueHover : choice.tone === 'bad' ? 0xc9372c : UI_COLORS.neutralHover); });
       rect.on('pointerout', () => rect.setFillStyle(color));
       rect.on('pointerdown', () => { audioManager.playSfx('uiClick'); choice.action(); }); label.setInteractive({ useHandCursor: true }).on('pointerdown', () => { audioManager.playSfx('uiClick'); choice.action(); });
       this.panelItems.push(rect, label);
     });
-    const close = this.addText(351, 23, '×', { fontFamily: 'Arial, sans-serif', fontSize: '13px', color: '#ef9a80', fontStyle: 'bold' }).setOrigin(0.5).setInteractive({ useHandCursor: true }).setDepth(MODAL_DEPTH + 3);
+    const close = this.addText(351, 23, '×', { fontFamily: 'Arial, sans-serif', fontSize: '13px', color: '#bfdbfe', fontStyle: 'bold' }).setOrigin(0.5).setInteractive({ useHandCursor: true }).setDepth(MODAL_DEPTH + 3);
     close.on('pointerdown', () => this.closePanel());
     this.panelItems.push(veil, bg, head, tag, titleText, bodyText, close);
-    if (buttons[0]) buttons[0].setStrokeStyle(2, 0xc38550);
+    if (buttons[0]) buttons[0].setStrokeStyle(2, UI_COLORS.blue);
     this.panelKeyHandler = (event: KeyboardEvent) => {
       if (event.target instanceof Element && event.target.closest('.quest-log')) return;
       if (event.repeat) return;
@@ -478,7 +493,7 @@ export class OfficeScene extends Phaser.Scene {
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         event.preventDefault(); event.stopImmediatePropagation();
         selected = (selected + (event.key === 'ArrowDown' ? 1 : -1) + shown.length) % shown.length;
-        buttons.forEach((button, i) => button.setStrokeStyle(i === selected ? 2 : 1, i === selected ? 0xc38550 : 0xb9c0ab));
+        buttons.forEach((button, i) => button.setStrokeStyle(i === selected ? 2 : 1, i === selected ? UI_COLORS.blue : UI_COLORS.borderStrong));
       } else if (event.key === 'Enter' || event.code === 'Space' || /^[1-5]$/.test(event.key)) {
         const index = /^[1-5]$/.test(event.key) ? Number(event.key) - 1 : selected;
         if (shown[index]) { event.preventDefault(); event.stopImmediatePropagation(); shown[index].action(); }
